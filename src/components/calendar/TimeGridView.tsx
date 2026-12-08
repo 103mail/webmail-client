@@ -6,6 +6,7 @@ import {
   DAY_END_HOUR,
   DAY_START_HOUR,
   HOUR_HEIGHT,
+  cancelledStyle,
   eventColors,
   eventsForDay,
   isSameDay,
@@ -252,6 +253,7 @@ export function TimeGridView({ days, events, onSelectEvent, onCreateEvent, onCre
                     py: 0.2,
                     cursor: "pointer",
                     "&:hover": { boxShadow: 2 },
+                    ...cancelledStyle(ev),
                   }}
                 >
                   <Typography
@@ -459,6 +461,8 @@ export function TimeGridView({ days, events, onSelectEvent, onCreateEvent, onCre
                         transition: theme.transitions.create(["box-shadow"]),
                         "&:hover": { boxShadow: 3 },
                         ...(isPast && { opacity: 0.55 }),
+                        ...cancelledStyle(ev),
+                        ...(ev.cancelled && isPast && { opacity: 0.35 }),
                       }}
                     >
                       <Typography

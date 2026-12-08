@@ -101,8 +101,16 @@ export interface ApiCalendar {
   isShared: boolean;
 }
 
+export type WillAttend = "yes" | "no" | "maybe";
+
+// One occurrence of a meeting as the caller sees it. Every occurrence of a
+// series has the same meetingId, so meetingId and occurrence together are
+// what tell two of them apart (RFC 15.6).
 export interface ApiMeeting {
   meetingId: number;
+  /** The start this occurrence has by the meeting's rule, which an answer
+      or a change for it names. A single meeting has one, its own start. */
+  occurrence: string;
   calendarId: number;
   title: string;
   startTime: string;
@@ -112,11 +120,69 @@ export interface ApiMeeting {
   organizerEmail: string;
   organizerName: string;
   description: string;
-  willAttend: "yes" | "no" | "maybe" | null;
+  /** The caller's own answer for this occurrence. */
+  willAttend: WillAttend | null;
+  /** Cancelled when the meeting or this occurrence is, and for someone the
+      organizer removed. */
+  status: "confirmed" | "cancelled";
+  /** The revision shown; every change by the organizer is a new one. */
+  revision: number;
+  /** True when the caller has not answered or written this revision. */
+  unseen: boolean;
+  /** True when the caller organizes the meeting and so can change it. */
+  isOrganizer: boolean;
+  /** The rule of a series as RFC 15.6 writes it, or null for one meeting. */
+  repeat: ApiRepeat | null;
+  repeatText: string;
+  attendees: ApiAttendee[];
+  documents: ApiDocumentRef[];
   // The server does the day-view overlap arithmetic, so the client does not
   // have to. See internal/calendar/layout.go.
   widthFraction: number;
   horizontalPosition: number;
+}
+
+export interface ApiRepeat {
+  frequency: string;
+  interval?: number;
+  count?: number;
+  until?: string;
+  weekdays?: string[];
+  month_days?: number[];
+}
+
+// An invited address and its answer for this occurrence. The organizer is
+// listed too, always as yes.
+export interface ApiAttendee {
+  email: string;
+  willAttend: WillAttend | null;
+  /** The revision the answer was given to. */
+  revision: number;
+  answeredAt: string | null;
+  /** True when the answer was given to an earlier revision of the meeting. */
+  outdated: boolean;
+}
+
+export interface ApiDocumentRef {
+  documentId: number;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+}
+
+// What PUT /calendar/meeting/{id} changes, as a new revision, for the
+// organizer only. With occurrence it changes that occurrence alone, and then
+// only status, title, descriptionHtml, startTime and endTime may be given.
+export interface MeetingChange {
+  occurrence?: string;
+  status?: "confirmed" | "cancelled";
+  title?: string;
+  descriptionHtml?: string;
+  startTime?: string;
+  endTime?: string;
+  timeZone?: string;
+  isAllDay?: boolean;
+  repeatRule?: string;
 }
 
 // GET /calendar/meeting/{ids} answers a map of YYYY-MM-DD to that day's

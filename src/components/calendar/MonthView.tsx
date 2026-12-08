@@ -1,7 +1,7 @@
 import { Box, Typography, useTheme } from "@mui/material";
 import { format, isSameMonth } from "date-fns";
 import type { CalendarEvent } from "./types";
-import { eventColors, eventsForDay, isSameDay, monthGrid } from "./utils";
+import { cancelledStyle, eventColors, eventsForDay, isSameDay, monthGrid } from "./utils";
 
 interface MonthViewProps {
   anchor: Date;
@@ -125,6 +125,7 @@ export function MonthView({ anchor, events, onSelectEvent, onSelectDay }: MonthV
                     textOverflow: "ellipsis",
                     cursor: "pointer",
                     fontFamily: theme.typography.fontFamily,
+                    ...cancelledStyle(ev),
                   }}
                   title={ev.title}
                 >

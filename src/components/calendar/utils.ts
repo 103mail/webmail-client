@@ -15,6 +15,12 @@ export function eventColors(color: string, theme: Theme) {
   };
 }
 
+// A cancelled meeting stays on the calendar, so its attendees see that it is
+// off, but faded and struck through.
+export function cancelledStyle(ev: CalendarEvent) {
+  return ev.cancelled ? { opacity: 0.5, textDecoration: "line-through" } : {};
+}
+
 export const HOUR_HEIGHT = 80;
 export const DAY_START_HOUR = 0;
 export const DAY_END_HOUR = 24;

@@ -57,6 +57,10 @@ interface CalendarViewProps {
 // A calendar is a mailbox (see calendar.ListCalendars), and its colour is the
 // mailbox colour, which the API gives by name.
 
+function occurrenceId(meetingId: number, occurrence: string): string {
+  return occurrence ? `${meetingId}@${occurrence}` : String(meetingId);
+}
+
 function ymd(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
@@ -123,7 +127,7 @@ export function CalendarView({ drawerOpen, onDrawerClose, layout, onHeaderChange
     fresh.forEach((label) => known.current.add(label));
     setEnabledAccounts((prev) => new Set([...prev, ...fresh]));
   }, [calendarsByLabel]);
-  const [editDialog, setEditDialog] = useState<{ start: Date; end: Date; title?: string; location?: string; description?: string; allDay?: boolean; accountEmail?: string; editId?: string } | null>(null);
+  const [editDialog, setEditDialog] = useState<{ start: Date; end: Date; title?: string; location?: string; description?: string; allDay?: boolean; accountEmail?: string; editId?: string; meetingId?: string } | null>(null);
 
   // If the view becomes unavailable on breakpoint change, fall back.
   const gridDayCounts: Record<string, number> = { day: 1, "3day": 3, week5: 5, week7: 7 };
@@ -171,7 +175,9 @@ export function CalendarView({ drawerOpen, onDrawerClose, layout, onHeaderChange
   );
 
   // The server answers a map of day to meetings, so a meeting spanning days is
-  // repeated under each. Keyed by id to collapse those back into one event.
+  // repeated under each. Keyed by occurrence to collapse those back into one
+  // event: the occurrences of a series share a meeting id, so the id alone
+  // would collapse the whole series into one.
   const events = useMemo<CalendarEvent[]>(() => {
     const labelById = new Map(
       [...calendarsByLabel.entries()].map(([label, calendar]) => [calendar.id, label]),
@@ -180,8 +186,13 @@ export function CalendarView({ drawerOpen, onDrawerClose, layout, onHeaderChange
     for (const meetings of Object.values(meetingsByDate)) {
       for (const meeting of meetings) {
         const label = labelById.get(meeting.calendarId) ?? "";
-        byId.set(String(meeting.meetingId), {
-          id: String(meeting.meetingId),
+        const id = occurrenceId(meeting.meetingId, meeting.occurrence);
+        byId.set(id, {
+          id,
+          meetingId: String(meeting.meetingId),
+          occurrence: meeting.occurrence,
+          cancelled: meeting.status === "cancelled" || undefined,
+          meeting,
           accountEmail: label,
           title: meeting.title,
           start: new Date(meeting.startTime),
@@ -217,6 +228,7 @@ export function CalendarView({ drawerOpen, onDrawerClose, layout, onHeaderChange
       allDay: ev.allDay,
       accountEmail: ev.accountEmail,
       editId: ev.id,
+      meetingId: ev.meetingId,
     });
   }, []);
 
@@ -259,12 +271,12 @@ export function CalendarView({ drawerOpen, onDrawerClose, layout, onHeaderChange
   );
 
   const handleDeleteEvent = useCallback(() => {
-    const editId = editDialog?.editId;
-    if (!editId) {
+    const meetingId = editDialog?.meetingId;
+    if (!meetingId) {
       setEditDialog(null);
       return;
     }
-    void api.deleteMeeting(Number(editId)).then(
+    void api.deleteMeeting(Number(meetingId)).then(
       () => {
         setEditDialog(null);
         reloadMeetings();
@@ -272,7 +284,7 @@ export function CalendarView({ drawerOpen, onDrawerClose, layout, onHeaderChange
       (err: unknown) =>
         setSaveError(err instanceof Error ? err.message : "Could not delete the meeting."),
     );
-  }, [api, editDialog?.editId, reloadMeetings]);
+  }, [api, editDialog?.meetingId, reloadMeetings]);
 
   const toggleAccount = (email: string) => {
     setEnabledAccounts((prev) => {

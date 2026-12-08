@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Box, Divider, List, ListItemButton, Typography } from "@mui/material";
 import { format, addDays, startOfDay } from "date-fns";
 import type { CalendarEvent } from "./types";
-import { isSameDay } from "./utils";
+import { cancelledStyle, isSameDay } from "./utils";
 
 interface AgendaViewProps {
   anchor: Date;
@@ -73,7 +73,7 @@ export function AgendaView({ anchor, days = 14, events, onSelectEvent }: AgendaV
                   <ListItemButton
                     key={ev.id}
                     onClick={() => onSelectEvent?.(ev)}
-                    sx={{ alignItems: "flex-start", py: 1.2, gap: 1.5 }}
+                    sx={{ alignItems: "flex-start", py: 1.2, gap: 1.5, ...cancelledStyle(ev) }}
                   >
                     <Box
                       sx={{
@@ -95,6 +95,11 @@ export function AgendaView({ anchor, days = 14, events, onSelectEvent }: AgendaV
                       <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
                         {ev.title}
                       </Typography>
+                      {ev.cancelled && (
+                        <Typography variant="caption" color="error" component="div">
+                          Cancelled
+                        </Typography>
+                      )}
                       {ev.location && (
                         <Typography variant="caption" color="text.secondary" noWrap component="div">
                           {ev.location}
