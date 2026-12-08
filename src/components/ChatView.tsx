@@ -53,7 +53,7 @@ import { useSession } from "../auth/AuthContext";
 import { useChatMailbox, useChats, useChatMessages } from "../api/hooks";
 import { useChatSocket } from "../api/useChatSocket";
 import { toUploads, toBlobUrl } from "../api/adapt";
-import { domainOf, hasRemoteMembers } from "../api/chatFederation";
+import { domainOf, hasRemoteMembers, unreachableMembers } from "../api/chatFederation";
 import { useDomain } from "../DomainContext";
 import { NewChatDialog } from "./NewChatDialog";
 
@@ -405,6 +405,18 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
       ),
     [selectedChat, localDomains],
   );
+  // Who the chat's delivery notices say cannot be reached by chat, such as
+  // someone on a Domain without it. The server drops them from the chat when
+  // their Domain refuses the first message to them, so they are listed here
+  // rather than among the participants.
+  const unreachable = useMemo(
+    () =>
+      selectedChat
+        ? unreachableMembers(selectedChat.messages.filter((m) => m.notice), selectedChat.participants)
+        : [],
+    [selectedChat],
+  );
+
   const canChange = (msg: ChatMessage) =>
     msg.fromId === me &&
     !msg.notice &&
@@ -920,6 +932,17 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
           {sendError}
         </Alert>
       )}
+      {unreachable.length > 0 && (
+        <Alert severity="warning" sx={{ borderRadius: 0 }}>
+          Cannot be reached by chat:{" "}
+          {unreachable.map((u, i) => (
+            <Box component="span" key={u.address}>
+              {i > 0 && "; "}
+              <strong>{u.address}</strong> ({u.reason})
+            </Box>
+          ))}
+        </Alert>
+      )}
 
       {/* Messages */}
       <Box sx={{ flexGrow: 1, overflow: "auto", px: { xs: 1, sm: 1.5 }, py: 1 }}>
@@ -1249,6 +1272,33 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
               );
             })}
           </List>
+        </Box>
+      )}
+
+      {unreachable.length > 0 && (
+        <Box sx={{ px: 2, py: 1.5 }}>
+          <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
+            Cannot be reached
+          </Typography>
+          <Box>
+            {unreachable.map((u) => (
+              <Box key={u.address} sx={{ display: "flex", alignItems: "center", px: 1, py: 0.5 }}>
+                <ListItemAvatar sx={{ minWidth: 40 }}>
+                  <Avatar sx={{ bgcolor: "action.disabledBackground", color: "text.secondary", width: 32, height: 32 }}>
+                    <ReportProblemOutlinedIcon sx={{ fontSize: 18 }} />
+                  </Avatar>
+                </ListItemAvatar>
+                <ListItemText
+                  primary={u.address}
+                  secondary={u.reason}
+                  slotProps={{
+                    primary: { variant: "body2", noWrap: true },
+                    secondary: { variant: "caption" },
+                  }}
+                />
+              </Box>
+            ))}
+          </Box>
         </Box>
       )}
 
