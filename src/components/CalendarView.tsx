@@ -323,7 +323,7 @@ export function CalendarView({ drawerOpen, onDrawerClose, layout, onHeaderChange
           endTime: data.end.toISOString(),
           // Stored in UTC with the display zone alongside it (ADR 8).
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-          attendees: [],
+          attendees: data.attendees,
           isAllDay: data.allDay,
           descriptionHtml: data.description,
         })
@@ -353,6 +353,34 @@ export function CalendarView({ drawerOpen, onDrawerClose, layout, onHeaderChange
       setEditDialog(null);
     },
     [api, openMeeting, changeMeeting],
+  );
+
+  // Inviting and removing are each a revision of their own, made at once
+  // rather than on save, as the API has them. The dialog stays open and shows
+  // the meeting as reloaded.
+  const handleAddAttendee = useCallback(
+    (email: string) => {
+      if (!openMeeting) return;
+      changeMeeting(
+        api.addAttendee(openMeeting.meetingId, email),
+        `${email} cannot be invited: there is no such address, or its Domain does not do calendar. Your inbox has the details.`,
+      );
+    },
+    [api, openMeeting, changeMeeting],
+  );
+
+  const handleRemoveAttendee = useCallback(
+    (email: string) => {
+      if (!openMeeting) return;
+      changeMeeting(api.removeAttendee(openMeeting.meetingId, email), `${email} could not be removed.`);
+    },
+    [api, openMeeting, changeMeeting],
+  );
+
+  // The address a calendar's meetings are shown to is its mailbox's.
+  const selfEmail = useMemo(
+    () => mailboxData.mailboxes.find((m) => m.mailboxId === openMeeting?.calendarId)?.senderEmail,
+    [mailboxData.mailboxes, openMeeting?.calendarId],
   );
 
   const handleDeleteEvent = useCallback(() => {
@@ -501,6 +529,9 @@ export function CalendarView({ drawerOpen, onDrawerClose, layout, onHeaderChange
       onSave={handleSaveEvent}
       onDelete={editDialog.editId ? handleDeleteEvent : undefined}
       onSetStatus={handleSetStatus}
+      onAddAttendee={handleAddAttendee}
+      onRemoveAttendee={handleRemoveAttendee}
+      selfEmail={selfEmail}
     />
   );
 

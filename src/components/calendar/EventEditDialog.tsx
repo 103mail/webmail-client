@@ -28,6 +28,7 @@ import EventBusyIcon from "@mui/icons-material/EventBusy";
 import EventAvailableIcon from "@mui/icons-material/EventAvailable";
 import { format } from "date-fns";
 import type { ApiMeeting } from "../../api/types";
+import { MeetingAttendees } from "./MeetingAttendees";
 
 interface AccountOption {
   email: string;
@@ -42,6 +43,8 @@ export interface EventFormData {
   description: string;
   allDay: boolean;
   accountEmail: string;
+  /** Who to invite, for a new meeting. An existing one invites at once. */
+  attendees: string[];
 }
 
 // What a change to a series applies to: the occurrence that was opened, or
@@ -65,6 +68,11 @@ interface EventEditDialogProps {
   onDelete?: () => void;
   /** Cancels or restores the meeting or the occurrence; organizer only. */
   onSetStatus?: (status: "confirmed" | "cancelled", scope: ChangeScope) => void;
+  /** Invite or remove someone at once, as a new revision; organizer only. */
+  onAddAttendee?: (email: string) => void;
+  onRemoveAttendee?: (email: string) => void;
+  /** The address the meeting is shown to. */
+  selfEmail?: string;
 }
 
 function toTimeInput(d: Date) {
@@ -105,7 +113,7 @@ function minutesToTime(m: number) {
   return `${String(Math.floor(clamped / 60)).padStart(2, "0")}:${String(clamped % 60).padStart(2, "0")}`;
 }
 
-export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, initialLocation, initialDescription, initialAllDay, initialAccountEmail, accounts: accountOptions, meeting, onClose, onSave, onDelete, onSetStatus }: EventEditDialogProps) {
+export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, initialLocation, initialDescription, initialAllDay, initialAccountEmail, accounts: accountOptions, meeting, onClose, onSave, onDelete, onSetStatus, onAddAttendee, onRemoveAttendee, selfEmail }: EventEditDialogProps) {
   const theme = useTheme();
   // Only the organizer changes a meeting (RFC 15.4); everyone else sees it.
   const readOnly = meeting !== undefined && !meeting.isOrganizer;
@@ -117,6 +125,10 @@ export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, 
   const timeLocked = readOnly || (isSeries && scope === "meeting");
   const allDayLocked = readOnly || (isSeries && scope === "occurrence");
   const cancelled = meeting?.status === "cancelled";
+  const [newAttendees, setNewAttendees] = useState<string[]>([]);
+  const attendees = meeting
+    ? meeting.attendees
+    : newAttendees.map((email) => ({ email, willAttend: null, revision: 0, answeredAt: null, outdated: false }));
   const heading = !meeting ? "New Event" : readOnly ? "Event" : "Edit Event";
   const fullScreen = !useMediaQuery(theme.breakpoints.up("md"));
   const [title, setTitle] = useState(initialTitle ?? "");
@@ -172,7 +184,7 @@ export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, 
       start = new Date(sy, sm - 1, sd, sh, smi);
       end = new Date(sy, sm - 1, sd + endDays, Math.floor(endMinOfDay / 60), endMinOfDay % 60);
     }
-    onSave({ title: title || "(No title)", start, end, location, description, allDay, accountEmail }, scope);
+    onSave({ title: title || "(No title)", start, end, location, description, allDay, accountEmail, attendees: newAttendees }, scope);
     onClose();
   };
 
@@ -362,6 +374,16 @@ export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, 
             fullWidth
             multiline
             minRows={3}
+          />
+          <MeetingAttendees
+            attendees={attendees}
+            organizerEmail={meeting?.organizerEmail}
+            selfEmail={selfEmail}
+            canManage={!readOnly}
+            onAdd={(email) => (meeting ? onAddAttendee?.(email) : setNewAttendees((a) => [...a, email]))}
+            onRemove={(email) =>
+              meeting ? onRemoveAttendee?.(email) : setNewAttendees((a) => a.filter((e) => e !== email))
+            }
           />
           {fullScreen && statusButton && <Box>{statusButton}</Box>}
         </Box>
