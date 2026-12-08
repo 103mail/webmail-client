@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Alert,
   AppBar,
   Box,
   Button,
@@ -12,7 +13,10 @@ import {
   IconButton,
   MenuItem,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Toolbar,
+  Tooltip,
   Typography,
   useMediaQuery,
   useTheme,
@@ -20,12 +24,29 @@ import {
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import CloseIcon from "@mui/icons-material/Close";
 import DeleteIcon from "@mui/icons-material/Delete";
+import EventBusyIcon from "@mui/icons-material/EventBusy";
+import EventAvailableIcon from "@mui/icons-material/EventAvailable";
 import { format } from "date-fns";
+import type { ApiMeeting } from "../../api/types";
 
 interface AccountOption {
   email: string;
   color: string;
 }
+
+export interface EventFormData {
+  title: string;
+  start: Date;
+  end: Date;
+  location: string;
+  description: string;
+  allDay: boolean;
+  accountEmail: string;
+}
+
+// What a change to a series applies to: the occurrence that was opened, or
+// the meeting as a whole. A single meeting is always the whole meeting.
+export type ChangeScope = "occurrence" | "meeting";
 
 interface EventEditDialogProps {
   open: boolean;
@@ -37,9 +58,13 @@ interface EventEditDialogProps {
   initialAllDay?: boolean;
   initialAccountEmail?: string;
   accounts?: AccountOption[];
+  /** The occurrence opened, when it is an existing meeting. */
+  meeting?: ApiMeeting;
   onClose: () => void;
-  onSave: (data: { title: string; start: Date; end: Date; location: string; description: string; allDay: boolean; accountEmail: string }) => void;
+  onSave: (data: EventFormData, scope: ChangeScope) => void;
   onDelete?: () => void;
+  /** Cancels or restores the meeting or the occurrence; organizer only. */
+  onSetStatus?: (status: "confirmed" | "cancelled", scope: ChangeScope) => void;
 }
 
 function toTimeInput(d: Date) {
@@ -80,8 +105,19 @@ function minutesToTime(m: number) {
   return `${String(Math.floor(clamped / 60)).padStart(2, "0")}:${String(clamped % 60).padStart(2, "0")}`;
 }
 
-export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, initialLocation, initialDescription, initialAllDay, initialAccountEmail, accounts: accountOptions, onClose, onSave, onDelete }: EventEditDialogProps) {
+export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, initialLocation, initialDescription, initialAllDay, initialAccountEmail, accounts: accountOptions, meeting, onClose, onSave, onDelete, onSetStatus }: EventEditDialogProps) {
   const theme = useTheme();
+  // Only the organizer changes a meeting (RFC 15.4); everyone else sees it.
+  const readOnly = meeting !== undefined && !meeting.isOrganizer;
+  const isSeries = meeting?.repeat != null;
+  const [scope, setScope] = useState<ChangeScope>(isSeries ? "occurrence" : "meeting");
+  // The time of a whole series is its first start, which the listing does not
+  // give, so a series is moved one occurrence at a time. All-day, the time
+  // zone and the rule belong to the whole meeting and not to an occurrence.
+  const timeLocked = readOnly || (isSeries && scope === "meeting");
+  const allDayLocked = readOnly || (isSeries && scope === "occurrence");
+  const cancelled = meeting?.status === "cancelled";
+  const heading = !meeting ? "New Event" : readOnly ? "Event" : "Edit Event";
   const fullScreen = !useMediaQuery(theme.breakpoints.up("md"));
   const [title, setTitle] = useState(initialTitle ?? "");
   const [date, setDate] = useState(toDateInput(initialStart));
@@ -136,9 +172,23 @@ export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, 
       start = new Date(sy, sm - 1, sd, sh, smi);
       end = new Date(sy, sm - 1, sd + endDays, Math.floor(endMinOfDay / 60), endMinOfDay % 60);
     }
-    onSave({ title: title || "(No title)", start, end, location, description, allDay, accountEmail });
+    onSave({ title: title || "(No title)", start, end, location, description, allDay, accountEmail }, scope);
     onClose();
   };
+
+  const statusButton = meeting && onSetStatus && !readOnly && (
+    <Button
+      color={cancelled ? "primary" : "error"}
+      startIcon={cancelled ? <EventAvailableIcon /> : <EventBusyIcon />}
+      onClick={() => { onSetStatus(cancelled ? "confirmed" : "cancelled", scope); onClose(); }}
+    >
+      {cancelled ? "Restore" : "Cancel"} {isSeries ? (scope === "occurrence" ? "this occurrence" : "all occurrences") : "meeting"}
+    </Button>
+  );
+
+  // Deleting takes the meeting off your own calendar only: it is not an
+  // answer, and the next change by the organizer brings it back (RFC 15.7).
+  const deleteLabel = meeting ? "Remove from my calendar" : "Discard";
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth fullScreen={fullScreen}>
@@ -149,23 +199,27 @@ export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, 
               <ArrowBackIcon />
             </IconButton>
             <Typography variant="h6" sx={{ flexGrow: 1 }}>
-              {initialTitle ? "Edit Event" : "New Event"}
+              {heading}
             </Typography>
             {onDelete && (
-              <IconButton color="inherit" onClick={() => { onDelete(); onClose(); }}>
-                <DeleteIcon />
-              </IconButton>
+              <Tooltip title={deleteLabel}>
+                <IconButton color="inherit" aria-label={deleteLabel} onClick={() => { onDelete(); onClose(); }}>
+                  <DeleteIcon />
+                </IconButton>
+              </Tooltip>
             )}
-            <Button color="inherit" onClick={handleSave}>Save</Button>
+            {!readOnly && <Button color="inherit" onClick={handleSave}>Save</Button>}
           </Toolbar>
         </AppBar>
       ) : (
         <DialogTitle sx={{ mt: 1, display: "flex", alignItems: "center", gap: 1, pr: 2 }}>
-          <Box sx={{ flexGrow: 1 }}>{initialTitle ? "Edit Event" : "New Event"}</Box>
+          <Box sx={{ flexGrow: 1 }}>{heading}</Box>
           {onDelete && (
-            <IconButton onClick={() => { onDelete(); onClose(); }} sx={{ mr: 1 }}>
-              <DeleteIcon />
-            </IconButton>
+            <Tooltip title={deleteLabel}>
+              <IconButton aria-label={deleteLabel} onClick={() => { onDelete(); onClose(); }} sx={{ mr: 1 }}>
+                <DeleteIcon />
+              </IconButton>
+            </Tooltip>
           )}
           <IconButton onClick={onClose}>
             <CloseIcon />
@@ -174,11 +228,36 @@ export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, 
       )}
       <DialogContent>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2, mt: 1 }}>
+          {cancelled && (
+            <Alert severity="warning">
+              {isSeries ? "This occurrence is cancelled." : "This meeting is cancelled."}
+            </Alert>
+          )}
+          {meeting && (readOnly || meeting.repeatText) && (
+            <Typography variant="body2" color="text.secondary">
+              {readOnly && `Organized by ${meeting.organizerName || meeting.organizerEmail}`}
+              {readOnly && meeting.repeatText && " · "}
+              {meeting.repeatText && `Repeats ${meeting.repeatText}`}
+            </Typography>
+          )}
+          {isSeries && !readOnly && (
+            <ToggleButtonGroup
+              exclusive
+              size="small"
+              value={scope}
+              onChange={(_, next: ChangeScope | null) => next && setScope(next)}
+              aria-label="what the change applies to"
+            >
+              <ToggleButton value="occurrence" sx={{ textTransform: "none", px: 1.5 }}>This occurrence</ToggleButton>
+              <ToggleButton value="meeting" sx={{ textTransform: "none", px: 1.5 }}>All occurrences</ToggleButton>
+            </ToggleButtonGroup>
+          )}
           <TextField
             label="Title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            autoFocus
+            autoFocus={!readOnly}
+            disabled={readOnly}
             fullWidth
           />
           {accountOptions && accountOptions.length > 1 && (
@@ -187,6 +266,8 @@ export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, 
               select
               value={accountEmail}
               onChange={(e) => setAccountEmail(e.target.value)}
+              // A meeting stays in the calendar it was made in.
+              disabled={meeting !== undefined}
               fullWidth
             >
               {accountOptions.map((a) => (
@@ -205,11 +286,12 @@ export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, 
               type="date"
               value={date}
               onChange={(e) => { setDate(e.target.value); if (endDate < e.target.value) setEndDate(e.target.value); }}
+              disabled={timeLocked}
               fullWidth
               slotProps={{ inputLabel: { shrink: true } }}
             />
             <FormControlLabel
-              control={<Checkbox checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />}
+              control={<Checkbox checked={allDay} disabled={allDayLocked} onChange={(e) => setAllDay(e.target.checked)} />}
               label="All day"
               sx={{ whiteSpace: "nowrap" }}
             />
@@ -221,6 +303,7 @@ export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, 
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
+                disabled={timeLocked}
                 fullWidth
                 slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: date } }}
               />
@@ -238,6 +321,7 @@ export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, 
                 select
                 value={startTime}
                 onChange={(e) => handleStartChange(e.target.value)}
+                disabled={timeLocked}
                 fullWidth
               >
                 {TIME_SLOTS.map((t) => (
@@ -249,6 +333,7 @@ export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, 
                 select
                 value={endTime}
                 onChange={(e) => handleEndChange(e.target.value)}
+                disabled={timeLocked}
                 fullWidth
               >
                 {endSlots.map((s) => (
@@ -257,25 +342,35 @@ export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, 
               </TextField>
             </Box>
           )}
+          {isSeries && !readOnly && scope === "meeting" && (
+            <Typography variant="caption" color="text.secondary" sx={{ mt: -1 }}>
+              The time of a series is changed one occurrence at a time.
+            </Typography>
+          )}
           <TextField
             label="Location"
             value={location}
             onChange={(e) => setLocation(e.target.value)}
+            disabled={readOnly}
             fullWidth
           />
           <TextField
             label="Description"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
+            disabled={readOnly}
             fullWidth
             multiline
             minRows={3}
           />
+          {fullScreen && statusButton && <Box>{statusButton}</Box>}
         </Box>
       </DialogContent>
-      {!fullScreen && (
+      {!fullScreen && (statusButton || !readOnly) && (
         <DialogActions sx={{ px: 3, mt: -.5, mb: 1.5 }}>
-          <Button variant="contained" onClick={handleSave}>Save</Button>
+          {statusButton}
+          <Box sx={{ flexGrow: 1 }} />
+          {!readOnly && <Button variant="contained" onClick={handleSave}>Save</Button>}
         </DialogActions>
       )}
     </Dialog>

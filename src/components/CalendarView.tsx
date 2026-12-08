@@ -23,6 +23,9 @@ import type { MailAccount } from "../types";
 import { AccountsPanel } from "./calendar/AccountsPanel";
 import { AgendaView } from "./calendar/AgendaView";
 import { EventEditDialog } from "./calendar/EventEditDialog";
+import type { ChangeScope, EventFormData } from "./calendar/EventEditDialog";
+import { ApiError } from "../api/client";
+import type { ApiMeeting, MeetingChange } from "../api/types";
 import { MonthView } from "./calendar/MonthView";
 import { TimeGridView } from "./calendar/TimeGridView";
 import type { CalendarEvent, CalendarViewKind } from "./calendar/types";
@@ -56,6 +59,44 @@ interface CalendarViewProps {
 
 // A calendar is a mailbox (see calendar.ListCalendars), and its colour is the
 // mailbox colour, which the API gives by name.
+
+// What saving the dialog changes in a meeting, or null for nothing. A change
+// to one occurrence of a series names it and may only move or rename it; a
+// change to the whole meeting may not move a series, whose first start the
+// listing does not give (see EventEditDialog).
+function meetingChange(meeting: ApiMeeting, data: EventFormData, scope: ChangeScope): MeetingChange | null {
+  const isSeries = meeting.repeat !== null;
+  const forOccurrence = isSeries && scope === "occurrence";
+  const change: MeetingChange = {};
+  if (data.title !== meeting.title) change.title = data.title;
+  if (data.description !== meeting.description) change.descriptionHtml = data.description;
+  if (!(isSeries && scope === "meeting")) {
+    // An all-day meeting ends at the midnight after its last day, and the
+    // dialog ends it at 23:59 on that day, so those are compared by day.
+    const start = new Date(meeting.startTime);
+    const end = new Date(meeting.endTime);
+    const allDay = data.allDay && meeting.isAllDay;
+    const same = (a: Date, b: Date) => (allDay ? ymd(a) === ymd(b) : a.getTime() === b.getTime());
+    if (!same(data.start, start)) change.startTime = data.start.toISOString();
+    if (!same(data.end, allDay ? lastDay(end) : end)) change.endTime = data.end.toISOString();
+  }
+  if (!forOccurrence && data.allDay !== meeting.isAllDay) change.isAllDay = data.allDay;
+  if (Object.keys(change).length === 0) return null;
+  if (forOccurrence) change.occurrence = meeting.occurrence;
+  return change;
+}
+
+// The day an all-day event ends on, for one that ends at the midnight after.
+function lastDay(end: Date): Date {
+  const midnight = end.getHours() === 0 && end.getMinutes() === 0;
+  return midnight ? new Date(end.getTime() - 60_000) : end;
+}
+
+function meetingError(err: unknown, fallback: string): string {
+  if (err instanceof ApiError && err.status === 403) return "Only the organizer can change this meeting.";
+  if (err instanceof ApiError && err.status === 400) return `${fallback} The server did not accept the change.`;
+  return err instanceof Error ? err.message : fallback;
+}
 
 function occurrenceId(meetingId: number, occurrence: string): string {
   return occurrence ? `${meetingId}@${occurrence}` : String(meetingId);
@@ -127,7 +168,7 @@ export function CalendarView({ drawerOpen, onDrawerClose, layout, onHeaderChange
     fresh.forEach((label) => known.current.add(label));
     setEnabledAccounts((prev) => new Set([...prev, ...fresh]));
   }, [calendarsByLabel]);
-  const [editDialog, setEditDialog] = useState<{ start: Date; end: Date; title?: string; location?: string; description?: string; allDay?: boolean; accountEmail?: string; editId?: string; meetingId?: string } | null>(null);
+  const [editDialog, setEditDialog] = useState<{ start: Date; end: Date; title?: string; location?: string; description?: string; allDay?: boolean; accountEmail?: string; editId?: string; meeting?: ApiMeeting } | null>(null);
 
   // If the view becomes unavailable on breakpoint change, fall back.
   const gridDayCounts: Record<string, number> = { day: 1, "3day": 3, week5: 5, week7: 7 };
@@ -221,25 +262,53 @@ export function CalendarView({ drawerOpen, onDrawerClose, layout, onHeaderChange
   const handleSelectEvent = useCallback((ev: CalendarEvent) => {
     setEditDialog({
       start: ev.start,
-      end: ev.end,
+      end: ev.allDay ? lastDay(ev.end) : ev.end,
       title: ev.title,
       location: ev.location,
       description: ev.description,
       allDay: ev.allDay,
       accountEmail: ev.accountEmail,
       editId: ev.id,
-      meetingId: ev.meetingId,
+      meeting: ev.meeting,
     });
   }, []);
 
-  const handleSaveEvent = useCallback(
-    (data: { title: string; start: Date; end: Date; location: string; description: string; allDay: boolean; accountEmail: string }) => {
+  // The occurrence open in the dialog as last listed, so that what the dialog
+  // shows follows a reload after a change made from it.
+  const openMeeting = useMemo(() => {
+    if (!editDialog?.editId) return undefined;
+    return events.find((e) => e.id === editDialog.editId)?.meeting ?? editDialog.meeting;
+  }, [events, editDialog]);
+
+  // Runs a change to a meeting and reloads, reporting a refusal in words.
+  // The server answers false, not an error, for a meeting that is no longer
+  // there to change.
+  const changeMeeting = useCallback(
+    (work: Promise<boolean>, failure: string) => {
       setSaveError("");
-      // PUT /calendar/meeting/{id} only records an RSVP, so an existing meeting
-      // cannot be rewritten from here. Deleting and creating again is what the
-      // API supports, and that is the user's call to make rather than ours.
-      if (editDialog?.editId) {
-        setSaveError("Changing a meeting is not supported by the API yet. Delete it and create a new one.");
+      void work.then(
+        (ok) => {
+          if (!ok) setSaveError(failure);
+          reloadMeetings();
+        },
+        (err: unknown) => setSaveError(meetingError(err, failure)),
+      );
+    },
+    [reloadMeetings],
+  );
+
+  const handleSaveEvent = useCallback(
+    (data: EventFormData, scope: ChangeScope) => {
+      setSaveError("");
+      // A change to an existing meeting is a new revision of it, sent to every
+      // attendee, so only what actually changed is sent.
+      const meeting = openMeeting;
+      if (meeting) {
+        const change = meetingChange(meeting, data, scope);
+        if (change) {
+          changeMeeting(api.editMeeting(meeting.meetingId, change), "The meeting could not be changed.");
+        }
+        setEditDialog(null);
         return;
       }
       const calendar = calendarsByLabel.get(data.accountEmail);
@@ -267,16 +336,32 @@ export function CalendarView({ drawerOpen, onDrawerClose, layout, onHeaderChange
             setSaveError(err instanceof Error ? err.message : "Could not create the meeting."),
         );
     },
-    [api, editDialog?.editId, calendarsByLabel, reloadMeetings],
+    [api, openMeeting, calendarsByLabel, reloadMeetings, changeMeeting],
+  );
+
+  const handleSetStatus = useCallback(
+    (status: "confirmed" | "cancelled", scope: ChangeScope) => {
+      const meeting = openMeeting;
+      if (!meeting) return;
+      changeMeeting(
+        api.editMeeting(meeting.meetingId, {
+          status,
+          occurrence: scope === "occurrence" && meeting.repeat ? meeting.occurrence : undefined,
+        }),
+        status === "cancelled" ? "The meeting could not be cancelled." : "The meeting could not be restored.",
+      );
+      setEditDialog(null);
+    },
+    [api, openMeeting, changeMeeting],
   );
 
   const handleDeleteEvent = useCallback(() => {
-    const meetingId = editDialog?.meetingId;
+    const meetingId = openMeeting?.meetingId;
     if (!meetingId) {
       setEditDialog(null);
       return;
     }
-    void api.deleteMeeting(Number(meetingId)).then(
+    void api.deleteMeeting(meetingId).then(
       () => {
         setEditDialog(null);
         reloadMeetings();
@@ -284,7 +369,7 @@ export function CalendarView({ drawerOpen, onDrawerClose, layout, onHeaderChange
       (err: unknown) =>
         setSaveError(err instanceof Error ? err.message : "Could not delete the meeting."),
     );
-  }, [api, editDialog?.meetingId, reloadMeetings]);
+  }, [api, openMeeting?.meetingId, reloadMeetings]);
 
   const toggleAccount = (email: string) => {
     setEnabledAccounts((prev) => {
@@ -412,8 +497,10 @@ export function CalendarView({ drawerOpen, onDrawerClose, layout, onHeaderChange
       initialAccountEmail={editDialog.accountEmail}
       accounts={accounts.map((a) => ({ email: a.email, color: accountColors[a.email] ?? "#607d8b" }))}
       onClose={() => setEditDialog(null)}
+      meeting={openMeeting}
       onSave={handleSaveEvent}
       onDelete={editDialog.editId ? handleDeleteEvent : undefined}
+      onSetStatus={handleSetStatus}
     />
   );
 

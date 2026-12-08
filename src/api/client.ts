@@ -22,7 +22,9 @@ import type {
   ApiToken,
   ApiTyping,
   ApiUser,
+  MeetingChange,
   NewMeeting,
+  WillAttend,
   UploadAttachment,
 } from "./types";
 
@@ -208,16 +210,32 @@ export class ApiClient {
     return this.post<number | null>(`/calendar/meeting/${calendarId}`, meeting);
   }
 
-  setRsvp(meetingId: number, willAttend: "yes" | "no" | "maybe") {
-    return this.put<boolean>(`/calendar/meeting/${meetingId}`, { willAttend });
+  // An answer for the whole meeting, or with occurrence for that occurrence of
+  // a series alone (RFC 15.5).
+  setRsvp(meetingId: number, willAttend: WillAttend, occurrence?: string) {
+    return this.put<boolean>(`/calendar/meeting/${meetingId}`, { willAttend, occurrence });
+  }
+
+  // A change by the organizer, which the server writes as a new revision and
+  // sends to every attendee. Anyone else is answered 403.
+  editMeeting(meetingId: number, change: MeetingChange) {
+    return this.put<boolean>(`/calendar/meeting/${meetingId}`, change);
   }
 
   deleteMeeting(meetingId: number) {
     return this.del<boolean>(`/calendar/meeting/${meetingId}`);
   }
 
+  // Only the organizer invites. False means the address cannot be reached by
+  // calendar, which the server tells the organizer in their inbox (RFC 15.1).
   addAttendee(meetingId: number, email: string) {
     return this.post<boolean>(`/calendar/attendee/${meetingId}`, { email });
+  }
+
+  // Only the organizer removes. The one removed is shown the meeting as
+  // cancelled (RFC 15.4).
+  removeAttendee(meetingId: number, email: string) {
+    return this.del<boolean>(`/calendar/attendee/${meetingId}`, { email });
   }
 
   /* ── chat ── */
