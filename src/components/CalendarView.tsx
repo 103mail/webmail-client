@@ -25,7 +25,7 @@ import { AgendaView } from "./calendar/AgendaView";
 import { EventEditDialog } from "./calendar/EventEditDialog";
 import type { ChangeScope, EventFormData } from "./calendar/EventEditDialog";
 import { ApiError } from "../api/client";
-import type { ApiMeeting, MeetingChange } from "../api/types";
+import type { ApiMeeting, MeetingChange, WillAttend } from "../api/types";
 import { MonthView } from "./calendar/MonthView";
 import { TimeGridView } from "./calendar/TimeGridView";
 import type { CalendarEvent, CalendarViewKind } from "./calendar/types";
@@ -377,6 +377,17 @@ export function CalendarView({ drawerOpen, onDrawerClose, layout, onHeaderChange
     [api, openMeeting, changeMeeting],
   );
 
+  // An answer for this occurrence of a series names it; one for a single
+  // meeting, or for every occurrence, does not.
+  const handleAnswer = useCallback(
+    (willAttend: WillAttend, scope: ChangeScope) => {
+      if (!openMeeting) return;
+      const occurrence = scope === "occurrence" && openMeeting.repeat ? openMeeting.occurrence : undefined;
+      changeMeeting(api.setRsvp(openMeeting.meetingId, willAttend, occurrence), "Your answer could not be saved.");
+    },
+    [api, openMeeting, changeMeeting],
+  );
+
   // The address a calendar's meetings are shown to is its mailbox's.
   const selfEmail = useMemo(
     () => mailboxData.mailboxes.find((m) => m.mailboxId === openMeeting?.calendarId)?.senderEmail,
@@ -531,6 +542,7 @@ export function CalendarView({ drawerOpen, onDrawerClose, layout, onHeaderChange
       onSetStatus={handleSetStatus}
       onAddAttendee={handleAddAttendee}
       onRemoveAttendee={handleRemoveAttendee}
+      onAnswer={handleAnswer}
       selfEmail={selfEmail}
     />
   );

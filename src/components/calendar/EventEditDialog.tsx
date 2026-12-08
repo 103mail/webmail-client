@@ -27,7 +27,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import EventBusyIcon from "@mui/icons-material/EventBusy";
 import EventAvailableIcon from "@mui/icons-material/EventAvailable";
 import { format } from "date-fns";
-import type { ApiMeeting } from "../../api/types";
+import type { ApiMeeting, WillAttend } from "../../api/types";
 import { MeetingAttendees } from "./MeetingAttendees";
 
 interface AccountOption {
@@ -71,6 +71,8 @@ interface EventEditDialogProps {
   /** Invite or remove someone at once, as a new revision; organizer only. */
   onAddAttendee?: (email: string) => void;
   onRemoveAttendee?: (email: string) => void;
+  /** Answer the occurrence, or the whole meeting; anyone but the organizer. */
+  onAnswer?: (willAttend: WillAttend, scope: ChangeScope) => void;
   /** The address the meeting is shown to. */
   selfEmail?: string;
 }
@@ -113,7 +115,7 @@ function minutesToTime(m: number) {
   return `${String(Math.floor(clamped / 60)).padStart(2, "0")}:${String(clamped % 60).padStart(2, "0")}`;
 }
 
-export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, initialLocation, initialDescription, initialAllDay, initialAccountEmail, accounts: accountOptions, meeting, onClose, onSave, onDelete, onSetStatus, onAddAttendee, onRemoveAttendee, selfEmail }: EventEditDialogProps) {
+export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, initialLocation, initialDescription, initialAllDay, initialAccountEmail, accounts: accountOptions, meeting, onClose, onSave, onDelete, onSetStatus, onAddAttendee, onRemoveAttendee, onAnswer, selfEmail }: EventEditDialogProps) {
   const theme = useTheme();
   // Only the organizer changes a meeting (RFC 15.4); everyone else sees it.
   const readOnly = meeting !== undefined && !meeting.isOrganizer;
@@ -125,6 +127,10 @@ export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, 
   const timeLocked = readOnly || (isSeries && scope === "meeting");
   const allDayLocked = readOnly || (isSeries && scope === "occurrence");
   const cancelled = meeting?.status === "cancelled";
+  // The organizer attends their own meeting and does not answer it, and a
+  // cancelled one, which is also what someone removed sees, takes no answer.
+  const canAnswer = readOnly && !cancelled && onAnswer !== undefined;
+  const ownEntry = meeting?.attendees.find((a) => a.email.toLowerCase() === selfEmail?.toLowerCase());
   const [newAttendees, setNewAttendees] = useState<string[]>([]);
   const attendees = meeting
     ? meeting.attendees
@@ -252,13 +258,13 @@ export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, 
               {meeting.repeatText && `Repeats ${meeting.repeatText}`}
             </Typography>
           )}
-          {isSeries && !readOnly && (
+          {isSeries && (!readOnly || canAnswer) && (
             <ToggleButtonGroup
               exclusive
               size="small"
               value={scope}
               onChange={(_, next: ChangeScope | null) => next && setScope(next)}
-              aria-label="what the change applies to"
+              aria-label={readOnly ? "what the answer applies to" : "what the change applies to"}
             >
               <ToggleButton value="occurrence" sx={{ textTransform: "none", px: 1.5 }}>This occurrence</ToggleButton>
               <ToggleButton value="meeting" sx={{ textTransform: "none", px: 1.5 }}>All occurrences</ToggleButton>
@@ -375,6 +381,30 @@ export function EventEditDialog({ open, initialStart, initialEnd, initialTitle, 
             multiline
             minRows={3}
           />
+          {canAnswer && meeting && (
+            <Box>
+              <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 0.5 }}>
+                {isSeries && scope === "meeting" ? "Your answer for all occurrences" : "Your answer"}
+              </Typography>
+              <ToggleButtonGroup
+                exclusive
+                size="small"
+                color="primary"
+                value={meeting.willAttend}
+                onChange={(_, next: WillAttend | null) => next && onAnswer?.(next, scope)}
+                aria-label="your answer"
+              >
+                <ToggleButton value="yes" sx={{ textTransform: "none", px: 2 }}>Yes</ToggleButton>
+                <ToggleButton value="maybe" sx={{ textTransform: "none", px: 2 }}>Maybe</ToggleButton>
+                <ToggleButton value="no" sx={{ textTransform: "none", px: 2 }}>No</ToggleButton>
+              </ToggleButtonGroup>
+              {ownEntry?.outdated && (
+                <Typography variant="caption" color="warning.main" sx={{ display: "block", mt: 0.5 }}>
+                  You answered before the meeting last changed.
+                </Typography>
+              )}
+            </Box>
+          )}
           <MeetingAttendees
             attendees={attendees}
             organizerEmail={meeting?.organizerEmail}
