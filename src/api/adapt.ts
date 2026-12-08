@@ -33,6 +33,7 @@ import type {
   Party,
   UploadAttachment,
 } from "./types";
+import { isMailerDaemon } from "./chatFederation";
 
 export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -161,6 +162,7 @@ function toPreview(chat: ApiChat): ChatMessage[] {
     body: chat.lastMessage.body,
     timestamp: chat.lastMessage.createdAt,
     status: deliveryTicks(chat.lastMessage.deliveryStatus),
+    notice: isMailerDaemon(chat.lastMessage.senderEmail) || undefined,
   }];
 }
 
@@ -192,6 +194,8 @@ export function toChatMessage(message: ApiChatMessage, chatId: string): ChatMess
     body: message.body,
     timestamp: message.createdAt,
     status: deliveryTicks(message.deliveryStatus),
+    editedAt: message.editedAt ?? undefined,
+    notice: isMailerDaemon(message.senderEmail) || undefined,
     attachments: message.attachments.map((a) => ({
       id: String(a.attachmentId),
       name: a.fileName,

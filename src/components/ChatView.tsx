@@ -47,6 +47,7 @@ import VolumeUpIcon from "@mui/icons-material/VolumeUp";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
+import ReportProblemOutlinedIcon from "@mui/icons-material/ReportProblemOutlined";
 import type { Chat, ChatAttachment, ChatImage, ChatMessage, ChatParticipant } from "../types";
 import { useSession } from "../auth/AuthContext";
 import { useChatMailbox, useChats, useChatMessages } from "../api/hooks";
@@ -158,6 +159,45 @@ function attachmentIcon(type: string) {
   if (type.includes("pdf")) return <PictureAsPdfIcon fontSize="small" />;
   if (type.includes("word") || type.includes("document")) return <DescriptionIcon fontSize="small" />;
   return <InsertDriveFileIcon fontSize="small" />;
+}
+
+/* ── Delivery notices ── */
+// A notice from mailer-daemon is the Domain speaking, not a participant, so it
+// is not drawn as a bubble on either side but centred across the
+// conversation, the way a date separator is.
+function NoticeRow({ message }: { message: ChatMessage }) {
+  return (
+    <Box sx={{ display: "flex", justifyContent: "center", my: 1.5 }}>
+      <Box
+        role="note"
+        sx={(t) => ({
+          display: "flex",
+          alignItems: "flex-start",
+          gap: 1,
+          maxWidth: { xs: "92%", md: "75%" },
+          px: 1.5,
+          py: 0.8,
+          borderRadius: 1,
+          border: "1px dashed",
+          borderColor: alpha(t.palette.warning.main, 0.6),
+          bgcolor: alpha(t.palette.warning.main, 0.08),
+        })}
+      >
+        <ReportProblemOutlinedIcon sx={{ fontSize: 18, color: "warning.main", mt: 0.2, flexShrink: 0 }} />
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="caption" sx={{ fontWeight: 600, display: "block" }}>
+            Delivery notice
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+            {message.body}
+          </Typography>
+        </Box>
+        <Typography variant="caption" color="text.secondary" sx={{ fontSize: 11, whiteSpace: "nowrap", mt: 0.2 }}>
+          {formatMessageTime(message.timestamp)}
+        </Typography>
+      </Box>
+    </Box>
+  );
 }
 
 function ImageGrid({ images, onOpen }: { images: ChatImage[]; onOpen: (url: string) => void }) {
@@ -741,8 +781,14 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
                                 <>
                                   {lastMsg.fromId === me && <StatusIcon status={lastMsg.status} />}
                                   {" "}
-                                  {chat.isGroup && `${senderName}: `}
-                                  {preview}
+                                  {lastMsg.notice ? (
+                                    <Box component="span" sx={{ fontStyle: "italic" }}>Delivery notice: {preview}</Box>
+                                  ) : (
+                                    <>
+                                      {chat.isGroup && `${senderName}: `}
+                                      {preview}
+                                    </>
+                                  )}
                                 </>
                               );
                             })()}
@@ -815,6 +861,7 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
                   <Chip label={formatDateLabel(msg.timestamp)} size="small" sx={{ bgcolor: "background.paper", fontSize: 12 }} />
                 </Box>
               )}
+              {msg.notice ? <NoticeRow message={msg} /> : (
               <Box sx={{ display: "flex", justifyContent: isOwn ? "flex-end" : "flex-start", mb: spacing }}>
                 <Paper
                   variant="outlined"
@@ -863,6 +910,7 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
                   </Box>
                 </Paper>
               </Box>
+              )}
             </Box>
           );
         });

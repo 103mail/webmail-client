@@ -79,6 +79,11 @@ export interface ChatMessage {
   status: ChatMessageStatus;  // for outgoing messages
   attachments?: ChatAttachment[];
   images?: ChatImage[];
+  /* Set when the author changed the message after sending it. */
+  editedAt?: string;
+  /* A notice from a Domain's mailer-daemon about delivery, not something a
+     participant wrote. */
+  notice?: boolean;
 }
 
 export interface ChatParticipant {
