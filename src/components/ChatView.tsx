@@ -53,6 +53,8 @@ import { useSession } from "../auth/AuthContext";
 import { useChatMailbox, useChats, useChatMessages } from "../api/hooks";
 import { useChatSocket } from "../api/useChatSocket";
 import { toUploads, toBlobUrl } from "../api/adapt";
+import { domainOf, hasRemoteMembers } from "../api/chatFederation";
+import { useDomain } from "../DomainContext";
 import { NewChatDialog } from "./NewChatDialog";
 
 export interface ChatHeaderState {
@@ -76,6 +78,10 @@ export interface ChatHeaderState {
 interface ChatViewProps {
   onHeaderChange?: (state: ChatHeaderState | null) => void;
 }
+
+// How long after sending the author may still change a message. The server
+// keeps the same window (chat.EditWindow) and refuses anything later.
+const EDIT_WINDOW_MS = 15 * 60_000;
 
 /* ── Helpers ── */
 const EMOJI_ONLY_RE = /^[\p{Emoji_Presentation}\p{Extended_Pictographic}\u200d\ufe0f\s]+$/u;
@@ -311,6 +317,13 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
   // the mailbox is known the login stands in.
   const chatMailbox = useChatMailbox();
   const me = chatMailbox?.address ?? user.email.toLowerCase();
+  // The Domains taken as this Server's own, for telling which members are on
+  // another Domain: the one this bundle serves and the one this user chats as.
+  const domain = useDomain();
+  const localDomains = useMemo(
+    () => new Set([domain.domain.toLowerCase(), domainOf(me)].filter(Boolean)),
+    [domain.domain, me],
+  );
 
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   const [showInfo, setShowInfo] = useState(false);
@@ -337,6 +350,10 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
   // Delete hides the chat until the next message; leave also stops the
   // messages, which is what makes it the stronger of the two.
   const [confirmAction, setConfirmAction] = useState<"delete" | "leave" | null>(null);
+  // Your own message being edited in the compose bar, and the one you asked to
+  // delete, waiting for confirmation.
+  const [editing, setEditing] = useState<ChatMessage | null>(null);
+  const [deleting, setDeleting] = useState<ChatMessage | null>(null);
   const toggleMute = (chatId: string) =>
     setMutedChats((prev) => {
       const next = new Set(prev);
@@ -376,6 +393,29 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
   }, [chatList, selectedChatId, openMessages]);
 
   const participantMap = chatData.participants;
+
+  // Messages in a chat with members on other Domains stay as they were sent
+  // (RFC 14.6), so their edit and delete are not offered at all.
+  const federated = useMemo(
+    () =>
+      selectedChat !== null &&
+      hasRemoteMembers(
+        [...selectedChat.participants, ...selectedChat.messages.map((m) => m.fromId)],
+        localDomains,
+      ),
+    [selectedChat, localDomains],
+  );
+  const canChange = (msg: ChatMessage) =>
+    msg.fromId === me &&
+    !msg.notice &&
+    !federated &&
+    Date.now() - new Date(msg.timestamp).getTime() < EDIT_WINDOW_MS;
+
+  // Editing belongs to the conversation it started in.
+  useEffect(() => {
+    setEditing(null);
+    setDeleting(null);
+  }, [selectedChatId]);
 
   /* filtered + sorted chat list */
   const visibleChats = useMemo(() => {
@@ -425,6 +465,38 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
     setSelectedChatId(chatId);
     setShowInfo(false);
   }, [chats]);
+
+  const startEditing = (msg: ChatMessage) => {
+    setEditing(msg);
+    setDraft(msg.body);
+    setPendingAttachments([]);
+    setPendingImages([]);
+    setPendingFiles([]);
+  };
+
+  const stopEditing = () => {
+    setEditing(null);
+    setDraft("");
+  };
+
+  // The server answers false rather than an error when it will not change a
+  // message, which is mostly the edit window having passed while the menu
+  // was open.
+  const changeResult = (ok: boolean) => {
+    if (!ok) setSendError("This message can no longer be changed.");
+    reloadMessages();
+    reloadChats();
+  };
+
+  const handleConfirmDeleteMessage = () => {
+    const msg = deleting;
+    setDeleting(null);
+    if (!msg) return;
+    if (editing?.id === msg.id) stopEditing();
+    void api.deleteChatMessage(Number(msg.id)).then(changeResult, (err: unknown) =>
+      setSendError(err instanceof Error ? err.message : "Could not delete the message."),
+    );
+  };
 
   /* Publish chat header state to the host (AppBar) */
   useEffect(() => {
@@ -490,6 +562,19 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
     // The API takes a body and attachments; it has no notion of a message that
     // is only files, and rejects an empty body.
     if (!body) return;
+    if (editing) {
+      const msg = editing;
+      setEditing(null);
+      setDraft("");
+      setSendError("");
+      if (body === msg.body) return;
+      void api.editChatMessage(Number(msg.id), body).then(changeResult, (err: unknown) => {
+        setSendError(err instanceof Error ? err.message : "Could not change the message.");
+        setEditing(msg);
+        setDraft(body);
+      });
+      return;
+    }
     const files = pendingFiles;
     setDraft("");
     setPendingAttachments([]);
@@ -610,6 +695,11 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape" && editing) {
+      e.preventDefault();
+      stopEditing();
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSend();
@@ -862,7 +952,26 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
                 </Box>
               )}
               {msg.notice ? <NoticeRow message={msg} /> : (
-              <Box sx={{ display: "flex", justifyContent: isOwn ? "flex-end" : "flex-start", mb: spacing }}>
+              <Box
+                sx={{
+                  display: "flex",
+                  justifyContent: isOwn ? "flex-end" : "flex-start",
+                  alignItems: "center",
+                  gap: 0.5,
+                  mb: spacing,
+                  "&:hover .message-actions, & .message-actions:focus-within": { opacity: 1 },
+                }}
+              >
+                {canChange(msg) && (
+                  <Box className="message-actions" sx={{ display: "flex", opacity: 0, transition: "opacity 120ms" }}>
+                    <IconButton size="small" aria-label="edit message" onClick={() => startEditing(msg)}>
+                      <EditIcon sx={{ fontSize: 16 }} />
+                    </IconButton>
+                    <IconButton size="small" aria-label="delete message" onClick={() => setDeleting(msg)}>
+                      <DeleteOutlineIcon sx={{ fontSize: 16 }} />
+                    </IconButton>
+                  </Box>
+                )}
                 <Paper
                   variant="outlined"
                   sx={{
@@ -904,6 +1013,7 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
                   )}
                   <Box sx={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 0.3, mt: 0.3 }}>
                     <Typography variant="caption" color="text.secondary" sx={{ fontSize: 11 }}>
+                      {msg.editedAt && "edited "}
                       {formatMessageTime(msg.timestamp)}
                     </Typography>
                     {isOwn && <StatusIcon status={msg.status} />}
@@ -948,6 +1058,23 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
         </Box>
       )}
 
+      {editing && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, px: 1.5, py: 0.5, bgcolor: "background.paper", borderTop: "1px solid", borderColor: "divider" }}>
+          <EditIcon sx={{ fontSize: 16, color: "primary.main" }} />
+          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+            <Typography variant="caption" sx={{ fontWeight: 600, color: "primary.main", display: "block" }}>
+              Editing message
+            </Typography>
+            <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
+              {editing.body}
+            </Typography>
+          </Box>
+          <IconButton size="small" aria-label="cancel editing" onClick={stopEditing}>
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </Box>
+      )}
+
       {/* Compose bar */}
       <Box sx={{ display: "flex", alignItems: "flex-end", gap: 0.5, p: 1, bgcolor: "background.paper", borderTop: "1px solid", borderColor: "divider" }}>
         <input
@@ -965,10 +1092,11 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
           accept="image/*"
           onChange={(e) => { handleAttachImages(e.target.files); e.target.value = ""; }}
         />
-        <IconButton size="small" onClick={() => fileInputRef.current?.click()} aria-label="Attach file">
+        {/* An edit changes the text only. */}
+        <IconButton size="small" onClick={() => fileInputRef.current?.click()} aria-label="Attach file" disabled={editing !== null}>
           <AttachFileIcon />
         </IconButton>
-        <IconButton size="small" onClick={() => imageInputRef.current?.click()} aria-label="Attach image">
+        <IconButton size="small" onClick={() => imageInputRef.current?.click()} aria-label="Attach image" disabled={editing !== null}>
           <ImageIcon />
         </IconButton>
         <IconButton size="small" onClick={(e) => setEmojiAnchor(e.currentTarget)}>
@@ -998,7 +1126,7 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
           value={draft}
           onChange={(e) => {
             setDraft(e.target.value);
-            if (selectedChatId) socket.setTyping(selectedChatId, e.target.value.length > 0);
+            if (selectedChatId && !editing) socket.setTyping(selectedChatId, e.target.value.length > 0);
           }}
           onKeyDown={handleKeyDown}
           multiline
@@ -1145,6 +1273,20 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
 
   const dialogs = (
     <>
+      <Dialog open={deleting !== null} onClose={() => setDeleting(null)}>
+        <DialogTitle>Delete message?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            The message is removed for everyone in the chat.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeleting(null)}>Cancel</Button>
+          <Button color="error" variant="contained" onClick={handleConfirmDeleteMessage}>
+            Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
       <NewChatDialog open={newChatOpen} onClose={() => setNewChatOpen(false)} onCreate={handleCreateChat} />
       <Dialog open={confirmAction !== null} onClose={() => setConfirmAction(null)}>
         <DialogTitle>

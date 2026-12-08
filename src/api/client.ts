@@ -235,6 +235,17 @@ export class ApiClient {
     return this.post<number | null>(`/chat/message/${chatId}`, { body, attachments });
   }
 
+  // Only the author changes a message, within the server's edit window, and
+  // not in a chat with members on other Domains (RFC 14.6). The server
+  // answers false, not an error, when it refuses.
+  editChatMessage(messageId: number, body: string) {
+    return this.put<boolean>(`/chat/message/${messageId}`, { body });
+  }
+
+  deleteChatMessage(messageId: number) {
+    return this.del<boolean>(`/chat/message/${messageId}`);
+  }
+
   addChat(mailboxId: number, type: "direct" | "group", participants: string[], name?: string) {
     return this.post<number | null>(`/chat/chat/${mailboxId}`, { type, participants, name });
   }
