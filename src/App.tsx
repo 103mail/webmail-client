@@ -34,6 +34,8 @@ import { CalendarView } from "./components/CalendarView";
 import type { CalendarHeaderState } from "./components/CalendarView";
 import { ChatView } from "./components/ChatView";
 import type { ChatHeaderState } from "./components/ChatView";
+import { TasksView } from "./components/TasksView";
+import type { TasksHeaderState } from "./components/TasksView";
 import { AccountScreen } from "./components/AccountScreen";
 import type { AccountProfile } from "./components/AccountScreen";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -72,6 +74,7 @@ export function App() {
   const [moveAnchor, setMoveAnchor] = useState<null | HTMLElement>(null);
   const [chatHeader, setChatHeader] = useState<ChatHeaderState | null>(null);
   const [calendarHeader, setCalendarHeader] = useState<CalendarHeaderState | null>(null);
+  const [tasksHeader, setTasksHeader] = useState<TasksHeaderState | null>(null);
   const [calViewAnchor, setCalViewAnchor] = useState<null | HTMLElement>(null);
   const [chatListMenuAnchor, setChatListMenuAnchor] = useState<null | HTMLElement>(null);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -239,7 +242,9 @@ export function App() {
       ? calendarHeader?.title ?? "Calendar"
       : section === "chat"
         ? chatHeader?.title ?? "Chat"
-        : mailView === "compose" && !multiPane
+        : section === "tasks"
+          ? tasksHeader?.title ?? "Tasks"
+          : mailView === "compose" && !multiPane
           ? "Compose"
           : mailView === "thread" && !multiPane
             ? ""
@@ -294,7 +299,8 @@ export function App() {
   const hideAppBar = false;
   const showMailToolbar = section === "mail";
   const showChatBack = section === "chat" && Boolean(chatHeader?.onBack);
-  const showBackArrow = showChatBack || (showMailToolbar && mailView === "thread" && !multiPane);
+  const showTasksBack = section === "tasks" && Boolean(tasksHeader?.onBack);
+  const showBackArrow = showChatBack || showTasksBack || (showMailToolbar && mailView === "thread" && !multiPane);
   const showHamburger = !showBackArrow && layout !== "large" && (section === "mail" || section === "calendar");
   const showLogo = !showBackArrow && !showHamburger && !(section === "chat" && layout === "mobile" && !chatHeader?.title);
   const showSearchBar = showMailToolbar && (multiPane || mailView === "list");
@@ -410,7 +416,7 @@ export function App() {
                 <IconButton
                   color="inherit"
                   edge="start"
-                  onClick={showChatBack ? chatHeader!.onBack : handleBackToList}
+                  onClick={showChatBack ? chatHeader!.onBack : showTasksBack ? tasksHeader!.onBack : handleBackToList}
                   sx={{ mr: 1 }}
                   aria-label="back to list"
                 >
@@ -762,6 +768,15 @@ export function App() {
         </Box>
         <Box sx={{ flexGrow: 1, overflow: "hidden", display: section === "chat" ? "block" : "none" }}>
           <ChatView onHeaderChange={setChatHeader} />
+        </Box>
+        <Box sx={{ flexGrow: 1, minWidth: 0, overflow: "hidden", display: section === "tasks" ? "flex" : "none" }}>
+          <TasksView
+            layout={layout}
+            active={section === "tasks"}
+            onHeaderChange={setTasksHeader}
+            onAccountClick={handleOpenAccount}
+            onSettingsClick={handleOpenSettings}
+          />
         </Box>
       </Box>
 

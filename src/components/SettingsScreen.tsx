@@ -12,6 +12,7 @@ import {
   FormControlLabel,
   IconButton,
   Radio,
+  RadioGroup,
   Stack,
   TextField,
   Toolbar,
@@ -23,6 +24,7 @@ import {
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import CloseIcon from "@mui/icons-material/Close";
 import CheckIcon from "@mui/icons-material/Check";
+import { useColorScheme } from "@mui/material/styles";
 import { useSession } from "../auth/AuthContext";
 import type { ApiMailbox } from "../api/types";
 import { MAILBOX_COLORS } from "../mailboxColors";
@@ -50,6 +52,7 @@ export function SettingsScreen({ open, mailboxes, onClose, onSaved }: SettingsSc
   const theme = useTheme();
   const fullScreen = !useMediaQuery(theme.breakpoints.up("md"));
   const { api } = useSession();
+  const { mode, setMode } = useColorScheme();
 
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
   const [defaultId, setDefaultId] = useState<number | null>(null);
@@ -118,7 +121,25 @@ export function SettingsScreen({ open, mailboxes, onClose, onSaved }: SettingsSc
       <DialogContent>
         <Typography
           variant="caption"
-          sx={{ display: "block", mt: 1, mb: 1, textTransform: "uppercase", letterSpacing: 0.6, color: "text.secondary" }}
+          sx={{ display: "block", mt: 1, textTransform: "uppercase", letterSpacing: 0.6, color: "text.secondary" }}
+        >
+          Theme
+        </Typography>
+        {/* For the whole app and kept in this browser; it changes at once,
+            without Save. */}
+        <RadioGroup
+          row
+          value={mode ?? "system"}
+          onChange={(e) => setMode(e.target.value as "system" | "light" | "dark")}
+          sx={{ mb: 2 }}
+        >
+          <FormControlLabel value="system" control={<Radio size="small" />} label="Use system setting" />
+          <FormControlLabel value="light" control={<Radio size="small" />} label="Light" />
+          <FormControlLabel value="dark" control={<Radio size="small" />} label="Dark" />
+        </RadioGroup>
+        <Typography
+          variant="caption"
+          sx={{ display: "block", mb: 1, textTransform: "uppercase", letterSpacing: 0.6, color: "text.secondary" }}
         >
           Mailboxes
         </Typography>

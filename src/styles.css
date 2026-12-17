@@ -2,3 +2,16 @@ body {
   margin: 0;
   background-color: #f5f5f5;
 }
+
+/* Dark, as chosen in Settings, or by the system before the app has said. */
+[data-mui-color-scheme="dark"] {
+  color-scheme: dark;
+}
+[data-mui-color-scheme="dark"] body {
+  background-color: #121212;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-mui-color-scheme]) body {
+    background-color: #121212;
+  }
+}

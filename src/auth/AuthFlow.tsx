@@ -19,7 +19,7 @@ export function AuthFlow() {
         justifyContent: "center",
         alignItems: "center",
         minHeight: "100vh",
-        bgcolor: "grey.100",
+        bgcolor: "background.sunken",
         p: 2,
       }}
     >
@@ -42,7 +42,7 @@ export function AuthFlow() {
           )}
         </CardContent>
       </Card>
-      <Typography variant="body2" align="center" sx={{ mt: 3, color: "rgba(0,0,0,0.25)" }}>
+      <Typography variant="body2" align="center" sx={{ mt: 3, color: "text.primary", opacity: 0.3 }}>
         Powered by:{" "}
         <Link href={brand.marketingUrl} target="_blank" rel="noopener" underline="hover" color="inherit">
           {brand.name}

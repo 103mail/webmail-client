@@ -9,15 +9,17 @@ import {
 import MailIcon from "@mui/icons-material/Mail";
 import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import ChatIcon from "@mui/icons-material/Chat";
+import TaskAltIcon from "@mui/icons-material/TaskAlt";
 import SettingsIcon from "@mui/icons-material/Settings";
 import AccountCircleIcon from "@mui/icons-material/AccountCircle";
 
-export type Section = "mail" | "calendar" | "chat";
+export type Section = "mail" | "calendar" | "chat" | "tasks";
 
 const sections: { value: Section; label: string; icon: React.ReactElement }[] = [
   { value: "mail", label: "Mail", icon: <MailIcon /> },
   { value: "calendar", label: "Calendar", icon: <CalendarMonthIcon /> },
   { value: "chat", label: "Chat", icon: <ChatIcon /> },
+  { value: "tasks", label: "Tasks", icon: <TaskAltIcon /> },
 ];
 
 interface SectionNavProps {

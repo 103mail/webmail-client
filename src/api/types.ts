@@ -288,3 +288,60 @@ export interface UploadAttachment {
   mimeType: string;
   fileData: string; // base64, no data: prefix
 }
+
+/* ── task ── */
+
+// The task shapes live with the rules that read them (src/tasks/model.ts),
+// which imports nothing so that it can be checked on its own.
+import type {
+  Repeat as ApiTaskRepeat,
+  Step as ApiStep,
+  Task as ApiTask,
+  TaskGroup as ApiTaskGroup,
+  TaskList as ApiTaskList,
+  SortBy as ApiSortBy,
+} from "../tasks/model";
+export type {
+  Repeat as ApiTaskRepeat,
+  Step as ApiStep,
+  Task as ApiTask,
+  TaskGroup as ApiTaskGroup,
+  TaskList as ApiTaskList,
+  SortBy as ApiSortBy,
+} from "../tasks/model";
+
+export interface ApiTaskChanges {
+  cursor: number;
+  more: boolean;
+  lists: ApiTaskList[] | null;
+  groups: ApiTaskGroup[] | null;
+  tasks: ApiTask[] | null;
+}
+
+// The fields of POST and PUT /task/task. Only those given change.
+export interface TaskInput {
+  title?: string;
+  note?: string;
+  isImportant?: boolean;
+  isDone?: boolean;
+  dueDate?: string | null;
+  repeat?: ApiTaskRepeat | null;
+  steps?: ApiStep[];
+  position?: number;
+  myDay?: string | null;
+  remindAt?: string | null;
+  changedAt?: string;
+  federationId?: string;
+  listId?: number;
+}
+
+export interface TaskListInput {
+  name?: string;
+  federationId?: string;
+  groupId?: number;
+  position?: number;
+  theme?: number;
+  sortBy?: ApiSortBy;
+  sortReverse?: boolean;
+  hideCompleted?: boolean;
+}

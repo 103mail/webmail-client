@@ -234,7 +234,7 @@ function ImageGrid({ images, onOpen }: { images: ChatImage[]; onOpen: (url: stri
               objectFit: "cover",
               display: "block",
               cursor: "zoom-in",
-              bgcolor: "grey.200",
+              bgcolor: "action.selected",
             }}
           />
           {img.caption && (
@@ -795,10 +795,10 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
                 sx={{
                   py: 0.6,
                   px: 2,
-                  bgcolor: "grey.100",
+                  bgcolor: "background.sunken",
                   borderBottom: "1px solid",
                   borderColor: "divider",
-                  "&:hover": { bgcolor: "grey.200" },
+                  "&:hover": { bgcolor: "action.selected" },
                 }}
               >
                 {collapsed ? <ChevronRightIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
@@ -834,7 +834,7 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
                             variant="dot"
                             overlap="circular"
                             anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-                            sx={{ "& .MuiBadge-dot": { bgcolor: "success.main", width: 12, height: 12, borderRadius: "50%", border: "2px solid white" } }}
+                            sx={{ "& .MuiBadge-dot": { bgcolor: "success.main", width: 12, height: 12, borderRadius: "50%", border: "2px solid", borderColor: "background.paper" } }}
                           >
                             <Avatar sx={{ bgcolor: avatarColor(chat.name), width: 48, height: 48 }}>
                               {getInitials(chat.name)}
@@ -926,7 +926,7 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
 
   /* ── Conversation pane ── */
   const conversationPane = selectedChat ? (
-    <Box sx={{ display: "flex", flexDirection: "column", height: "100%", bgcolor: "grey.100" }}>
+    <Box sx={{ display: "flex", flexDirection: "column", height: "100%", bgcolor: "background.sunken" }}>
       {sendError && (
         <Alert severity="error" onClose={() => setSendError("")} sx={{ borderRadius: 0 }}>
           {sendError}
@@ -1198,7 +1198,7 @@ export function ChatView({ onHeaderChange }: ChatViewProps = {}) {
       )}
     </Box>
   ) : (
-    <Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", bgcolor: "grey.100", color: "text.secondary" }}>
+    <Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", bgcolor: "background.sunken", color: "text.secondary" }}>
       <Box sx={{ textAlign: "center" }}>
         <PersonIcon sx={{ fontSize: 64, mb: 1, opacity: 0.4 }} />
         <Typography>Select a chat to start messaging</Typography>

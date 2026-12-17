@@ -19,6 +19,10 @@ import type {
   ApiMessage,
   ApiPresence,
   ApiThread,
+  ApiTask,
+  ApiTaskChanges,
+  ApiTaskGroup,
+  ApiTaskList,
   ApiToken,
   ApiTyping,
   ApiUser,
@@ -26,6 +30,8 @@ import type {
   NewMeeting,
   WillAttend,
   UploadAttachment,
+  TaskInput,
+  TaskListInput,
 } from "./types";
 
 export class ApiError extends Error {
@@ -315,5 +321,69 @@ export class ApiClient {
   // single-use, so a reconnect asks for a new one (server ADR 18).
   chatSession() {
     return this.post<ApiChatSession>("/chat/session", {});
+  }
+
+  /* ── task ── */
+
+  // Clients sync through the change feed (server ADR 25): since 0 is
+  // everything, and the cursor it answers is the since of the next call.
+  taskChanges(customerId: number, since: number) {
+    return this.get<ApiTaskChanges>(`/task/change/${customerId}`, { since });
+  }
+
+  // A list belongs to a mailbox, whose default address owns it. The same
+  // federationId twice answers the list made the first time.
+  addTaskList(mailboxId: number, list: TaskListInput & { name: string }) {
+    return this.post<ApiTaskList>(`/task/list/${mailboxId}`, list);
+  }
+
+  // The name is the owner's to change (403 otherwise); the rest is this
+  // customer's own.
+  editTaskList(listId: number, changes: TaskListInput) {
+    return this.put<ApiTaskList>(`/task/list/${listId}`, changes);
+  }
+
+  // The owner deletes the list for everyone; anyone else leaves it.
+  deleteTaskList(listId: number) {
+    return this.del<boolean>(`/task/list/${listId}`);
+  }
+
+  // Only the owner shares. added false means the address cannot be reached
+  // by tasks, which the server tells the owner in their inbox (RFC 16.1).
+  addTaskListMember(listId: number, email: string) {
+    return this.post<{ added: boolean; list: ApiTaskList }>(`/task/member/${listId}`, { email });
+  }
+
+  removeTaskListMember(listId: number, email: string) {
+    return this.del<boolean>(`/task/member/${listId}`, { email });
+  }
+
+  addTaskGroup(customerId: number, name: string, position?: number) {
+    return this.post<ApiTaskGroup>(`/task/group/${customerId}`, { name, position });
+  }
+
+  editTaskGroup(groupId: number, changes: { name?: string; position?: number; collapsed?: boolean }) {
+    return this.put<ApiTaskGroup>(`/task/group/${groupId}`, changes);
+  }
+
+  // Its lists stay, outside any group.
+  deleteTaskGroup(groupId: number) {
+    return this.del<boolean>(`/task/group/${groupId}`);
+  }
+
+  // sentAt is this clock as the request leaves, so that the server can
+  // shift changedAt by how far this clock is off from its own.
+  addTask(listId: number, task: TaskInput & { title: string }) {
+    return this.post<ApiTask>(`/task/task/${listId}`, { ...task, sentAt: new Date().toISOString() });
+  }
+
+  // Answers the task as it now is, which is not this change when another,
+  // later one won (RFC 16.4). Another listId moves it and answers the new task.
+  editTask(taskId: number, changes: TaskInput) {
+    return this.put<ApiTask>(`/task/task/${taskId}`, { ...changes, sentAt: new Date().toISOString() });
+  }
+
+  deleteTask(taskId: number) {
+    return this.del<boolean>(`/task/task/${taskId}`);
   }
 }
