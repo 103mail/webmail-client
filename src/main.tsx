@@ -1,9 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { ThemeProvider } from "@mui/material/styles";
 import { AuthProvider } from "./auth/AuthContext";
 import { DomainProvider } from "./DomainContext";
 import { loadConfig } from "./config";
 import { Root } from "./Root";
+import { theme } from "./theme";
 import "./styles.css";
 
 // The bundle is domain-agnostic, so nothing can render until the Domain it is
@@ -16,11 +18,15 @@ loadConfig().then(
     document.title = config.brand.name;
     root.render(
       <StrictMode>
-        <DomainProvider config={config}>
-          <AuthProvider>
-            <Root />
-          </AuthProvider>
-        </DomainProvider>
+        {/* forceThemeRerender keeps theme.palette, which some views read in
+            code, in step with the mode rather than always light. */}
+        <ThemeProvider theme={theme} defaultMode="system" forceThemeRerender>
+          <DomainProvider config={config}>
+            <AuthProvider>
+              <Root />
+            </AuthProvider>
+          </DomainProvider>
+        </ThemeProvider>
       </StrictMode>
     );
   },

@@ -171,7 +171,7 @@ export function ThreadDetail({ thread, replyRequested, forwardRequested, onPaneC
   }
 
   return (
-    <Box sx={{ height: "100%", overflow: "auto", bgcolor: "grey.100" }}>
+    <Box sx={{ height: "100%", overflow: "auto", bgcolor: "background.sunken" }}>
       <Box sx={{ px: { xs: 1, sm: 1.5 }, py: 1, display: "flex", flexDirection: "column", gap: 1.5 }}>
         {/* Subject */}
         <Paper variant="outlined" sx={{ px: 2, py: 1, mt: 0.5 }}>

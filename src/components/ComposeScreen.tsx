@@ -95,7 +95,7 @@ export function ComposeScreen({ folderId, onDiscard, onSent }: ComposeScreenProp
   };
 
   return (
-    <Box sx={{ height: "100%", overflow: "auto", bgcolor: "grey.100" }}>
+    <Box sx={{ height: "100%", overflow: "auto", bgcolor: "background.sunken" }}>
     <Box sx={{ px: { xs: 1, sm: 1.5 }, pt: 1.5, pb: 1, display: "flex", flexDirection: "column", gap: 1.5 }}>
       <Paper variant="outlined" sx={{ p: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
         {error && <Alert severity="error">{error}</Alert>}

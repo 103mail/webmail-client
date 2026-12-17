@@ -39,4 +39,11 @@ connection and `src/api/useChatSocket.ts` turns its frames into the state the
 components already render. Connections terminate in a proxy rather than in the
 API, which is invisible from here; see the server's ADR 13 and ADR 18.
 
+Tasks are kept in step by polling instead: `src/tasks/useTaskStore.ts` reads
+the change feed (`GET /task/change`) once in full, then every 30 seconds and
+when the window gains focus, and shows its own changes before the server has
+answered them. My Day, Important, Planned, repeating tasks and reminders are
+worked out in the client (`src/tasks/model.ts`, which follows todo4win); see
+the server's ADR 25.
+
 For the full two-domain stack, see `../webmail-server/deploy/`.
