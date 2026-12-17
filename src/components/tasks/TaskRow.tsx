@@ -9,15 +9,19 @@ import EventOutlinedIcon from "@mui/icons-material/EventOutlined";
 import RepeatIcon from "@mui/icons-material/Repeat";
 import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone";
 import StickyNote2OutlinedIcon from "@mui/icons-material/StickyNote2Outlined";
+import PersonOutlineIcon from "@mui/icons-material/PersonOutlined";
 import type { Task } from "../../tasks/model";
 import { dueText, inMyDay, stepsDone } from "../../tasks/model";
 import type { DragSort } from "./useDragSort";
+import { CategoryLabel } from "./CategoryLabel";
 
 interface TaskRowProps {
   task: Task;
   today: string;
   /** The list's name, shown in the smart lists. */
   listName?: string;
+  /** The name of the member the task is assigned to, if any. */
+  assigneeName?: string;
   /** Says "My Day" on the row, which the My Day list leaves out. */
   showMyDay: boolean;
   selected: boolean;
@@ -38,6 +42,7 @@ export const TaskRow = memo(function TaskRow({
   task,
   today,
   listName,
+  assigneeName,
   showMyDay,
   selected,
   onSelect,
@@ -87,6 +92,23 @@ export const TaskRow = memo(function TaskRow({
   }
   if (task.note.trim()) {
     parts.push(<StickyNote2OutlinedIcon key="note" sx={{ fontSize: 14 }} aria-label="note" />);
+  }
+  if (assigneeName) {
+    parts.push(
+      <Box key="assignee" component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.25 }}>
+        <PersonOutlineIcon sx={{ fontSize: 14 }} aria-label="assigned to" />
+        {assigneeName}
+      </Box>,
+    );
+  }
+  if (task.categories.length > 0) {
+    parts.push(
+      <Box key="categories" component="span" sx={{ display: "inline-flex", flexWrap: "wrap", gap: 0.5 }}>
+        {task.categories.map((c) => (
+          <CategoryLabel key={c} name={c} />
+        ))}
+      </Box>,
+    );
   }
 
   return (

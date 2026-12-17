@@ -80,6 +80,10 @@ export interface Task {
   myDay: string | null;
   myDayAt: string | null;
   remindAt: string | null;
+  /** The task's categories, in the order they were put on it. */
+  categories: string[];
+  /** The lowercase address of the member the task is assigned to. */
+  assignee: string | null;
   createdAt: string;
   createdBy: string;
   changedAt: string;
@@ -264,6 +268,11 @@ export function inMyDay(t: Task, today: string): boolean {
   return t.myDay === today;
 }
 
+/** Whether the task is assigned to one of the addresses, which are lowercase. */
+export function isAssignedTo(t: Task, addresses: ReadonlySet<string> | undefined): boolean {
+  return Boolean(t.assignee) && Boolean(addresses?.has(t.assignee!.toLowerCase()));
+}
+
 /** A due date or a reminder puts a task in Planned. */
 export function isPlanned(t: Task): boolean {
   return Boolean(t.dueDate) || Boolean(t.remindAt);
@@ -286,6 +295,8 @@ export interface NextInstance {
   steps: Step[];
   remindAt: string | null;
   position: number;
+  categories: string[];
+  assignee: string | null;
 }
 
 // Completing a repeating task makes the next one: a task like it, due on the
@@ -316,6 +327,8 @@ export function nextInstance(t: Task, now: Date, newId: () => string = uuidv7): 
     steps: t.steps.map((s) => ({ id: newId(), title: s.title, isDone: false })),
     remindAt,
     position: t.position,
+    categories: [...t.categories],
+    assignee: t.assignee,
   };
 }
 
@@ -324,16 +337,26 @@ export function nextInstance(t: Task, now: Date, newId: () => string = uuidv7): 
 export const MY_DAY = "myday";
 export const IMPORTANT = "important";
 export const PLANNED = "planned";
+export const ASSIGNED = "assigned";
 export const ALL = "all";
 export const COMPLETED = "completed";
-export const SMART_IDS = [MY_DAY, IMPORTANT, PLANNED, ALL, COMPLETED] as const;
+export const SMART_IDS = [MY_DAY, IMPORTANT, PLANNED, ASSIGNED, ALL, COMPLETED] as const;
 
 export function isSmart(id: string): boolean {
   return (SMART_IDS as readonly string[]).includes(id);
 }
 
 export function smartName(id: string): string {
-  return { myday: "My Day", important: "Important", planned: "Planned", all: "All", completed: "Completed" }[id] ?? "";
+  return (
+    {
+      myday: "My Day",
+      important: "Important",
+      planned: "Planned",
+      assigned: "Assigned to me",
+      all: "All",
+      completed: "Completed",
+    }[id] ?? ""
+  );
 }
 
 export const SORT_NAMES: Record<Exclude<SortBy, "">, string> = {
@@ -356,6 +379,8 @@ export interface Options {
   dueTodayInMyDay: boolean;
   /** Puts important tasks first. */
   starredOnTop: boolean;
+  /** The user's own addresses, lowercase, for Assigned to me. */
+  myAddresses?: ReadonlySet<string>;
 }
 
 /** To Do's defaults. */
@@ -389,6 +414,8 @@ function inView(t: Task, id: string, o: Options): boolean {
       return t.isImportant;
     case PLANNED:
       return isPlanned(t);
+    case ASSIGNED:
+      return isAssignedTo(t, o.myAddresses);
     case ALL:
       return true;
     case COMPLETED:
@@ -535,6 +562,7 @@ export function show(d: Data, id: string, v: View, o: Options): Section[] {
   const done: Task[] = [];
   for (const t of ordered) {
     if (!t.isDone && inView(t, id, o)) open.push(t);
+    else if (t.isDone && id === ASSIGNED && isAssignedTo(t, o.myAddresses)) done.push(t);
     else if (t.isDone && id === MY_DAY && (inMyDay(t, o.today) || (o.dueTodayInMyDay && t.dueDate === o.today))) done.push(t);
     else if (t.isDone && (id === COMPLETED || id === ALL || String(t.listId) === id)) done.push(t);
   }
@@ -579,7 +607,7 @@ function byList(d: Data, tasks: Task[], completed: boolean): Section[] {
   return out;
 }
 
-// Finds the tasks whose title, note, steps or list name contain all words of
+// Finds the tasks whose title, note, steps, categories or list name contain all words of
 // the query, case ignored. The open ones come first, then a Completed section.
 export function search(d: Data, query: string, hideCompleted: boolean): Section[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -590,6 +618,7 @@ export function search(d: Data, query: string, hideCompleted: boolean): Section[
   for (const t of manualOrder(d.tasks)) {
     let text = `${t.title}\n${t.note}`.toLowerCase();
     for (const s of t.steps) text += "\n" + s.title.toLowerCase();
+    for (const c of t.categories) text += "\n" + c.toLowerCase();
     text += "\n" + (names.get(t.listId) ?? "");
     if (!words.every((w) => text.includes(w))) continue;
     (t.isDone ? done : open).push(t);

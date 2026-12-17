@@ -26,6 +26,7 @@ import { useSession } from "../auth/AuthContext";
 import type { Data, Section, Task, TaskGroup, TaskList, View } from "../tasks/model";
 import {
   ALL,
+  ASSIGNED,
   COMPLETED,
   IMPORTANT,
   MY_DAY,
@@ -41,6 +42,7 @@ import {
   themeColor,
 } from "../tasks/model";
 import { playChime, useTaskSettings } from "../tasks/settings";
+import { knownCategories } from "../tasks/categories";
 import { useTaskStore } from "../tasks/useTaskStore";
 import { useReminders } from "../tasks/useReminders";
 import { TaskSidebar } from "./tasks/TaskSidebar";
@@ -121,8 +123,13 @@ export function TasksView({ layout, active, onHeaderChange, onAccountClick, onSe
     return () => window.clearInterval(timer);
   }, []);
   const options = useMemo(
-    () => ({ today, dueTodayInMyDay: settings.dueTodayInMyDay, starredOnTop: settings.starredOnTop }),
-    [today, settings.dueTodayInMyDay, settings.starredOnTop],
+    () => ({
+      today,
+      dueTodayInMyDay: settings.dueTodayInMyDay,
+      starredOnTop: settings.starredOnTop,
+      myAddresses: store.myAddresses,
+    }),
+    [today, settings.dueTodayInMyDay, settings.starredOnTop, store.myAddresses],
   );
 
   /* ── lists in sidebar order ── */
@@ -191,6 +198,7 @@ export function TasksView({ layout, active, onHeaderChange, onAccountClick, onSe
         id === MY_DAY ||
         (id === IMPORTANT && settings.showImportant) ||
         (id === PLANNED && settings.showPlanned) ||
+        (id === ASSIGNED && settings.showAssigned) ||
         (id === ALL && settings.showAll) ||
         (id === COMPLETED && settings.showCompleted);
       if (!shown || !settings.autoHideEmpty || id === MY_DAY || id === selected) return shown;
@@ -299,7 +307,8 @@ export function TasksView({ layout, active, onHeaderChange, onAccountClick, onSe
   // A task added in a smart list goes to the default list, with what puts it
   // in the smart list it was added in, as To Do does.
   const targetList = currentList ?? defaultList;
-  const canAdd = !searching && selected !== COMPLETED && targetList !== null;
+  // As in To Do, Assigned to me has no field to add a task.
+  const canAdd = !searching && selected !== COMPLETED && selected !== ASSIGNED && targetList !== null;
   const addTask = (title: string) => {
     if (!targetList) return;
     // First or last in the manual order of the list, as the settings say.
@@ -377,6 +386,20 @@ export function TasksView({ layout, active, onHeaderChange, onAccountClick, onSe
     [store.myAddresses, store.lists],
   );
 
+  // The assignee's name as the task's list has it, else the address.
+  const assigneeName = useCallback(
+    (task: Task) => {
+      if (!task.assignee) return "";
+      const lower = task.assignee.toLowerCase();
+      const m = (listById.get(task.listId)?.members ?? []).find((x) => x.email.toLowerCase() === lower);
+      return m?.name || task.assignee;
+    },
+    [listById],
+  );
+
+  // What the category picker offers: the defaults and every name in use.
+  const categories = useMemo(() => knownCategories(store.tasks.flatMap((t) => t.categories)), [store.tasks]);
+
   const openFromReminder = useCallback(
     (task: Task) => {
       setSelected(String(task.listId));
@@ -433,7 +456,9 @@ export function TasksView({ layout, active, onHeaderChange, onAccountClick, onSe
           ? "Tasks with a due date or a reminder show up here."
           : selected === IMPORTANT
             ? "Star tasks to find them here."
-            : "No tasks yet.";
+            : selected === ASSIGNED
+              ? "Tasks assigned to you in shared lists show up here."
+              : "No tasks yet.";
 
   const listPane = (
     <TaskListPane
@@ -445,6 +470,7 @@ export function TasksView({ layout, active, onHeaderChange, onAccountClick, onSe
       searching={searching}
       sections={sections}
       listNames={currentList && !searching ? null : listNames}
+      assigneeName={assigneeName}
       today={today}
       view={view}
       canSort={!searching && selected !== COMPLETED}
@@ -482,6 +508,7 @@ export function TasksView({ layout, active, onHeaderChange, onAccountClick, onSe
       lists={ordered}
       today={today}
       nameOf={nameOf}
+      categories={categories}
       confirmDelete={settings.confirmDelete}
       onChange={(changes) => store.updateTask(selectedTask, changes)}
       onToggleDone={() => toggleDone(selectedTask)}

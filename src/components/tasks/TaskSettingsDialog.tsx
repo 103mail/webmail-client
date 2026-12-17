@@ -41,6 +41,7 @@ const GROUPS: { title: string; items: [keyof TaskSettings, string][] }[] = [
     items: [
       ["showImportant", "Important"],
       ["showPlanned", "Planned"],
+      ["showAssigned", "Assigned to me"],
       ["showAll", "All"],
       ["showCompleted", "Completed"],
       ["autoHideEmpty", "Auto-hide empty smart lists"],

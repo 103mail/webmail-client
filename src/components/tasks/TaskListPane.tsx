@@ -49,6 +49,8 @@ interface TaskListPaneProps {
   sections: Section[];
   /** List names by listId, shown on the rows of smart lists and searches. */
   listNames: Map<number, string> | null;
+  /** The name of the member a task is assigned to, or "" for nobody. */
+  assigneeName: (task: Task) => string;
   today: string;
   view: View;
   canSort: boolean;
@@ -89,6 +91,7 @@ export function TaskListPane(props: TaskListPaneProps) {
     searching,
     sections,
     listNames,
+    assigneeName,
     today,
     view,
     canSort,
@@ -309,6 +312,7 @@ export function TaskListPane(props: TaskListPaneProps) {
                       task={task}
                       today={today}
                       listName={listNames && section.listId === undefined ? listNames.get(task.listId) : undefined}
+                      assigneeName={assigneeName(task) || undefined}
                       showMyDay={viewId !== MY_DAY}
                       selected={selectedKey === task.federationId}
                       onSelect={onSelect}

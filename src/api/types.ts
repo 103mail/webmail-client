@@ -330,6 +330,10 @@ export interface TaskInput {
   position?: number;
   myDay?: string | null;
   remindAt?: string | null;
+  /** Replaces the whole set. */
+  categories?: string[];
+  /** A member of the list, or null for nobody. */
+  assignee?: string | null;
   changedAt?: string;
   federationId?: string;
   listId?: number;

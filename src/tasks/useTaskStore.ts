@@ -55,6 +55,11 @@ export interface TaskStore {
   deleteGroup: (group: TaskGroup) => void;
 }
 
+// A server from before categories and assignees leaves them out.
+function normal(task: Task): Task {
+  return { ...task, steps: task.steps ?? [], categories: task.categories ?? [], assignee: task.assignee ?? null };
+}
+
 function describe(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
     if (err.status === 403) return `${fallback} Only the owner of the list can do that.`;
@@ -115,7 +120,7 @@ export function useTaskStore(): TaskStore {
           tasks.delete(task.federationId);
           for (const [key, t] of tasks) if (t.taskId === task.taskId) tasks.delete(key);
         } else {
-          tasks.set(task.federationId, { ...task, steps: task.steps ?? [] });
+          tasks.set(task.federationId, normal(task));
         }
       }
       // The tasks of a list that is gone, deleted or left, go with it.
@@ -241,6 +246,8 @@ export function useTaskStore(): TaskStore {
         myDay: fields.myDay ?? null,
         myDayAt: fields.myDay ? now : null,
         remindAt: fields.remindAt ?? null,
+        categories: fields.categories ?? [],
+        assignee: fields.assignee || null,
         createdAt: now,
         createdBy: "",
         changedAt: now,
@@ -268,7 +275,7 @@ export function useTaskStore(): TaskStore {
               return { ...s, tasks };
             });
           } else {
-            put({ ...saved, steps: saved.steps ?? [] });
+            put(normal(saved));
           }
           creating.current.delete(federationId);
         },
@@ -296,6 +303,15 @@ export function useTaskStore(): TaskStore {
         if (changes.isDone === true && !current.isDone) next.doneAt = changedAt;
         if (changes.isDone === false) next.doneAt = null;
         if (changes.myDay !== undefined) next.myDayAt = changes.myDay ? changedAt : null;
+        if (changes.categories !== undefined) next.categories = changes.categories ?? [];
+        if (changes.assignee !== undefined) next.assignee = changes.assignee ? changes.assignee.toLowerCase() : null;
+        // A task moved to another list keeps its assignee only if they are a
+        // member there too, as the server does.
+        if (changes.listId !== undefined && changes.listId !== current.listId && next.assignee) {
+          const target = s.lists.get(changes.listId);
+          const lower = next.assignee;
+          if (!target?.members?.some((m) => m.email.toLowerCase() === lower)) next.assignee = null;
+        }
         const tasks = new Map(s.tasks);
         tasks.set(key, next);
         return { ...s, tasks };
@@ -311,7 +327,7 @@ export function useTaskStore(): TaskStore {
               // A move to another list answers a new task in that list.
               if (saved.federationId !== key) tasks.delete(key);
               if (!pending.current.has(saved.federationId)) {
-                tasks.set(saved.federationId, { ...saved, steps: saved.steps ?? [] });
+                tasks.set(saved.federationId, normal(saved));
               }
               return { ...s, tasks };
             });
@@ -342,6 +358,8 @@ export function useTaskStore(): TaskStore {
           steps: next.steps,
           remindAt: next.remindAt,
           position: next.position,
+          ...(next.categories.length > 0 && { categories: next.categories }),
+          ...(next.assignee && { assignee: next.assignee }),
         });
       }
     },
