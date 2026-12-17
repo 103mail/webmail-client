@@ -34,8 +34,9 @@ import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
 import SettingsIcon from "@mui/icons-material/Settings";
 import AccountCircleIcon from "@mui/icons-material/AccountCircle";
 import TuneIcon from "@mui/icons-material/Tune";
+import PersonOutlineIcon from "@mui/icons-material/PersonOutlined";
 import type { TaskGroup, TaskList } from "../../tasks/model";
-import { ALL, COMPLETED, IMPORTANT, MY_DAY, PLANNED } from "../../tasks/model";
+import { ALL, ASSIGNED, COMPLETED, IMPORTANT, MY_DAY, PLANNED } from "../../tasks/model";
 import type { DragSort } from "./useDragSort";
 import { useDragSort } from "./useDragSort";
 
@@ -98,6 +99,7 @@ const SMART = [
   { id: MY_DAY, name: "My Day", icon: <WbSunnyOutlinedIcon /> },
   { id: IMPORTANT, name: "Important", icon: <StarBorderIcon /> },
   { id: PLANNED, name: "Planned", icon: <EventNoteOutlinedIcon /> },
+  { id: ASSIGNED, name: "Assigned to me", icon: <PersonOutlineIcon /> },
   { id: ALL, name: "All", icon: <AllInclusiveIcon /> },
   { id: COMPLETED, name: "Completed", icon: <CheckCircleOutlineIcon /> },
 ];

@@ -32,6 +32,8 @@ import EventOutlinedIcon from "@mui/icons-material/EventOutlined";
 import RepeatIcon from "@mui/icons-material/Repeat";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
 import FormatListBulletedIcon from "@mui/icons-material/FormatListBulleted";
+import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
+import PersonOutlineIcon from "@mui/icons-material/PersonOutlined";
 import type { Repeat, RepeatUnit, Step, Task, TaskList, Weekday } from "../../tasks/model";
 import {
   WEEKDAYS,
@@ -56,6 +58,9 @@ import {
 } from "../../tasks/model";
 import type { TaskInput } from "../../api/types";
 import { askNotificationPermission } from "../../tasks/useReminders";
+import { MAX_CATEGORIES, sameCategory, validCategory } from "../../tasks/categories";
+import { CategoryLabel, useCategoryColor } from "./CategoryLabel";
+import { NameDialog } from "./NameDialog";
 
 interface TaskDetailProps {
   task: Task;
@@ -65,6 +70,8 @@ interface TaskDetailProps {
   today: string;
   /** A display name for an address, "you" for the customer's own. */
   nameOf: (email: string) => string;
+  /** The categories to pick from: the defaults and those on the user's tasks. */
+  categories: string[];
   /** Asks before deleting, as the settings say. */
   confirmDelete: boolean;
   onChange: (changes: TaskInput) => void;
@@ -89,7 +96,19 @@ function localInput(t: Date): string {
   return `${dateOf(t)}T${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
 }
 
-export function TaskDetail({ task, list, lists, today, nameOf, confirmDelete: ask, onChange, onToggleDone, onDelete, onClose }: TaskDetailProps) {
+export function TaskDetail({
+  task,
+  list,
+  lists,
+  today,
+  nameOf,
+  categories,
+  confirmDelete: ask,
+  onChange,
+  onToggleDone,
+  onDelete,
+  onClose,
+}: TaskDetailProps) {
   const [title, setTitle] = useState(task.title);
   const [note, setNote] = useState(task.note);
   const [newStep, setNewStep] = useState("");
@@ -97,7 +116,10 @@ export function TaskDetail({ task, list, lists, today, nameOf, confirmDelete: as
   const [remindAnchor, setRemindAnchor] = useState<HTMLElement | null>(null);
   const [repeatAnchor, setRepeatAnchor] = useState<HTMLElement | null>(null);
   const [listAnchor, setListAnchor] = useState<HTMLElement | null>(null);
-  const [picker, setPicker] = useState<"due" | "remind" | "repeat" | null>(null);
+  const [categoryAnchor, setCategoryAnchor] = useState<HTMLElement | null>(null);
+  const [assignAnchor, setAssignAnchor] = useState<HTMLElement | null>(null);
+  const [picker, setPicker] = useState<"due" | "remind" | "repeat" | "category" | null>(null);
+  const colorOf = useCategoryColor();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // What is typed is kept while the task changes underneath, from another
@@ -150,6 +172,25 @@ export function TaskDetail({ task, list, lists, today, nameOf, confirmDelete: as
       ? `Changed by ${nameOf(task.changedBy)} ${sinceText(task.changedAt, today)}`
       : "";
   const otherLists = lists.filter((l) => l.listId !== task.listId);
+
+  // A category is put on the task or taken off; a new one goes last.
+  const hasCategory = (name: string) => task.categories.some((c) => sameCategory(c, name));
+  const toggleCategory = (name: string) => {
+    if (hasCategory(name)) onChange({ categories: task.categories.filter((c) => !sameCategory(c, name)) });
+    else if (task.categories.length < MAX_CATEGORIES) onChange({ categories: [...task.categories, name] });
+  };
+  const addCategory = (typed: string) => {
+    const name = categories.find((c) => sameCategory(c, typed)) ?? typed;
+    if (!hasCategory(name) && validCategory(name) && task.categories.length < MAX_CATEGORIES) {
+      onChange({ categories: [...task.categories, name] });
+    }
+  };
+
+  // A task in a shared list can be assigned to one of its members.
+  const members = list?.isShared ? (list.members ?? []) : [];
+  const assignee = task.assignee
+    ? (members.find((m) => m.email.toLowerCase() === task.assignee) ?? { email: task.assignee, name: "" })
+    : null;
 
   const card = (children: React.ReactNode) => (
     <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, mb: 1.5, bgcolor: "background.paper", overflow: "hidden" }}>
@@ -297,6 +338,37 @@ export function TaskDetail({ task, list, lists, today, nameOf, confirmDelete: as
           </>,
         )}
 
+        {card(
+          <>
+            <ListItemButton
+              onClick={(e) => setCategoryAnchor(e.currentTarget)}
+              sx={{ minHeight: 52, color: task.categories.length > 0 ? "primary.main" : "text.secondary" }}
+            >
+              <ListItemIcon sx={{ minWidth: 40, color: "inherit" }}>
+                <LocalOfferOutlinedIcon />
+              </ListItemIcon>
+              {task.categories.length > 0 ? (
+                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, py: 0.5 }}>
+                  {task.categories.map((c) => (
+                    <CategoryLabel key={c} name={c} />
+                  ))}
+                </Box>
+              ) : (
+                <ListItemText primary="Pick a category" slotProps={{ primary: { sx: { color: "inherit" } } }} />
+              )}
+            </ListItemButton>
+            {members.length > 0 && <Divider />}
+            {members.length > 0 &&
+              option(
+                <PersonOutlineIcon />,
+                assignee ? `Assigned to ${assignee.name || assignee.email}` : "Assign to",
+                Boolean(assignee),
+                (e) => setAssignAnchor(e.currentTarget),
+                assignee ? () => onChange({ assignee: null }) : undefined,
+              )}
+          </>,
+        )}
+
         {otherLists.length > 0 &&
           card(
             option(
@@ -415,6 +487,78 @@ export function TaskDetail({ task, list, lists, today, nameOf, confirmDelete: as
         ))}
       </Menu>
 
+      <Menu anchorEl={categoryAnchor} open={Boolean(categoryAnchor)} onClose={() => setCategoryAnchor(null)}>
+        {categories.map((c) => {
+          const checked = hasCategory(c);
+          return (
+            <MenuItem
+              key={c}
+              dense
+              disabled={!checked && task.categories.length >= MAX_CATEGORIES}
+              onClick={() => toggleCategory(c)}
+            >
+              <Checkbox
+                size="small"
+                checked={checked}
+                tabIndex={-1}
+                disableRipple
+                sx={{ p: 0, mr: 1, color: colorOf(c), "&.Mui-checked": { color: colorOf(c) } }}
+              />
+              {c}
+            </MenuItem>
+          );
+        })}
+        <Divider />
+        <MenuItem
+          disabled={task.categories.length >= MAX_CATEGORIES}
+          onClick={() => {
+            setCategoryAnchor(null);
+            setPicker("category");
+          }}
+        >
+          New category...
+        </MenuItem>
+      </Menu>
+
+      <Menu anchorEl={assignAnchor} open={Boolean(assignAnchor)} onClose={() => setAssignAnchor(null)}>
+        {members.map((m) => (
+          <MenuItem
+            key={m.email}
+            selected={m.email.toLowerCase() === task.assignee}
+            onClick={() => {
+              setAssignAnchor(null);
+              onChange({ assignee: m.email.toLowerCase() });
+            }}
+          >
+            <ListItemText primary={m.name || m.email} secondary={m.name ? m.email : undefined} />
+          </MenuItem>
+        ))}
+        {task.assignee && <Divider />}
+        {task.assignee && (
+          <MenuItem
+            onClick={() => {
+              setAssignAnchor(null);
+              onChange({ assignee: null });
+            }}
+          >
+            Remove assignment
+          </MenuItem>
+        )}
+      </Menu>
+
+      {picker === "category" && (
+        <NameDialog
+          title="New category"
+          label="Name"
+          initial=""
+          action="Add"
+          onClose={() => setPicker(null)}
+          onSave={(name) => {
+            setPicker(null);
+            addCategory(name);
+          }}
+        />
+      )}
       {picker === "due" && (
         <DateDialog
           title="Pick a date"

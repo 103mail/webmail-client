@@ -13,6 +13,7 @@ export interface TaskSettings {
   reminders: boolean;
   showImportant: boolean;
   showPlanned: boolean;
+  showAssigned: boolean;
   showAll: boolean;
   showCompleted: boolean;
   /** Hides smart lists without tasks. */
@@ -29,6 +30,7 @@ export const DEFAULT_SETTINGS: TaskSettings = {
   reminders: true,
   showImportant: true,
   showPlanned: true,
+  showAssigned: true,
   showAll: false,
   showCompleted: false,
   autoHideEmpty: false,
